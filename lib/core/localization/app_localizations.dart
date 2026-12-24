@@ -44,16 +44,8 @@ class AppLocalizations {
       'select_language': 'Select Language',
       'simplified_chinese': 'Simplified Chinese',
       'english': 'English',
-      'notification_settings_title': 'Notification Settings',
-      'push_notifications': 'Push Notifications',
-      'push_notifications_desc': 'Allow app to send push notifications',
-      'daily_reminder': 'Daily Reminder',
-      'daily_reminder_desc': 'Daily meditation reminder',
-      'session_reminder': 'Session Reminder',
-      'session_reminder_desc': 'End of meditation session reminder',
       'cancel': 'Cancel',
       'confirm': 'Confirm',
-      'notification_settings_saved': 'Notification settings saved',
       'adjust_card_spacing': 'Adjust Card Spacing',
       'current_spacing': 'Current spacing: {value}px',
       'compact_8px': 'Compact (8px)',
@@ -249,20 +241,25 @@ class AppLocalizations {
       'reminders_select_time': 'Select Time',
       'reminders_select_dates': 'Select Reminder Dates',
       'reminders_method_label': 'Reminder Method',
-      'reminders_notification': 'Notification Reminder',
-      'reminders_notification_description':
-          'Display reminder message in notification bar',
       'reminders_sound': 'Sound Reminder',
       'reminders_sound_description': 'Play reminder sound',
       'reminders_vibration': 'Vibration Reminder',
       'reminders_vibration_description': 'Device vibration reminder',
       'reminders_settings_saved': 'Reminder settings saved',
       'reminders_disabled': 'Reminders disabled',
+      'reminders_delay_note':
+          'To save battery, the system may delay reminders by up to about an hour.',
+      'reminders_permission_missing':
+          'Notifications are turned off for this app, so reminders will not appear. Allow notifications in system settings, then save again.',
+      'reminders_unsupported': 'Reminders are not available on this platform.',
+      'reminders_select_one_day': 'Select at least one day.',
+      'reminder_channel_name': 'Meditation reminders',
+      'reminder_channel_description': 'Scheduled reminders to meditate',
       'reminders_save_failed': 'Save failed: {error}',
       // Permissions
       'permissions_title': 'Permissions Required',
       'permissions_description':
-          'To send meditation reminders, the following permissions are required:\n\n• Notification permission - Display reminder messages\n• Exact alarm permission - Send timely reminders\n\nPlease manually enable these permissions in system settings.',
+          'Meditation reminders need notification permission. Please allow notifications for Mindra in system settings.',
       // Session Types
       'session_types_meditation': 'Meditation',
       'session_types_breathing': 'Breathing',
@@ -440,16 +437,8 @@ class AppLocalizations {
       'select_language': '选择语言',
       'simplified_chinese': '简体中文',
       'english': 'English',
-      'notification_settings_title': '通知设置',
-      'push_notifications': '推送通知',
-      'push_notifications_desc': '允许应用发送推送通知',
-      'daily_reminder': '每日提醒',
-      'daily_reminder_desc': '每天定时提醒冥想',
-      'session_reminder': '会话提醒',
-      'session_reminder_desc': '冥想会话结束提醒',
       'cancel': '取消',
       'confirm': '确定',
-      'notification_settings_saved': '通知设置已保存',
       'adjust_card_spacing': '调整卡片间距',
       'current_spacing': '当前间距: {value}px',
       'compact_8px': '紧凑 (8px)',
@@ -633,19 +622,22 @@ class AppLocalizations {
       'reminders_select_time': '选择时间',
       'reminders_select_dates': '选择提醒日期',
       'reminders_method_label': '提醒方式',
-      'reminders_notification': '通知栏提醒',
-      'reminders_notification_description': '在通知栏显示提醒消息',
       'reminders_sound': '声音提醒',
       'reminders_sound_description': '播放提醒声音',
       'reminders_vibration': '振动提醒',
       'reminders_vibration_description': '设备振动提醒',
       'reminders_settings_saved': '提醒设置已保存',
       'reminders_disabled': '提醒已关闭',
+      'reminders_delay_note': '为了省电，系统可能推迟提醒，最多约 1 小时。',
+      'reminders_permission_missing': '应用的通知权限没有开启，提醒不会出现。请在系统设置中允许通知，然后重新保存。',
+      'reminders_unsupported': '当前平台不支持提醒。',
+      'reminders_select_one_day': '请至少选择一天。',
+      'reminder_channel_name': '冥想提醒',
+      'reminder_channel_description': '按设定时间提醒您冥想',
       'reminders_save_failed': '保存失败: {error}',
       // Permissions
       'permissions_title': '需要权限',
-      'permissions_description':
-          '为了发送冥想提醒，需要开启以下权限：\n\n• 通知权限 - 显示提醒消息\n• 精确闹钟权限 - 准时发送提醒\n\n请在系统设置中手动开启这些权限。',
+      'permissions_description': '发送冥想提醒需要通知权限。请在系统设置中允许 Mindra 发送通知。',
       // Session Types
       'session_types_meditation': '冥想',
       'session_types_breathing': '呼吸',
@@ -785,15 +777,12 @@ class AppLocalizations {
     },
   };
 
-  static Map<String, String>? _localizedStrings;
-
   static Future<AppLocalizations> load(Locale locale) async {
-    final localizations = AppLocalizations._internal(locale);
-    _localizedStrings = _localizedValues[locale.languageCode];
-    return localizations;
+    return AppLocalizations.forLocale(locale);
   }
 
-  AppLocalizations._internal(this.locale);
+  /// 没有界面上下文时（如后台安排通知）按语言直接取文案
+  AppLocalizations.forLocale(this.locale);
 
   final Locale locale;
 
@@ -805,7 +794,7 @@ class AppLocalizations {
       _AppLocalizationsDelegate();
 
   String getString(String key) {
-    return _localizedStrings?[key] ?? key;
+    return _localizedValues[locale.languageCode]?[key] ?? key;
   }
 
   // Convenience getters
@@ -847,18 +836,8 @@ class AppLocalizations {
   String get selectLanguage => getString('select_language');
   String get simplifiedChinese => getString('simplified_chinese');
   String get english => getString('english');
-  String get notificationSettingsTitle =>
-      getString('notification_settings_title');
-  String get pushNotifications => getString('push_notifications');
-  String get pushNotificationsDesc => getString('push_notifications_desc');
-  String get dailyReminder => getString('daily_reminder');
-  String get dailyReminderDesc => getString('daily_reminder_desc');
-  String get sessionReminder => getString('session_reminder');
-  String get sessionReminderDesc => getString('session_reminder_desc');
   String get cancel => getString('cancel');
   String get confirm => getString('confirm');
-  String get notificationSettingsSaved =>
-      getString('notification_settings_saved');
   String get adjustCardSpacing => getString('adjust_card_spacing');
   String get compact8px => getString('compact_8px');
   String get loose32px => getString('loose_32px');
@@ -1049,6 +1028,14 @@ class AppLocalizations {
 
   // Reminders getters
   String get remindersSettings => getString('reminders_settings');
+  String get remindersDelayNote => getString('reminders_delay_note');
+  String get remindersPermissionMissing =>
+      getString('reminders_permission_missing');
+  String get remindersUnsupported => getString('reminders_unsupported');
+  String get remindersSelectOneDay => getString('reminders_select_one_day');
+  String get reminderChannelName => getString('reminder_channel_name');
+  String get reminderChannelDescription =>
+      getString('reminder_channel_description');
   String get remindersSetReminderTime =>
       getString('reminders_set_reminder_time');
   String get remindersSettingsTitle => getString('reminders_settings_title');
@@ -1062,9 +1049,6 @@ class AppLocalizations {
   String get remindersSelectTime => getString('reminders_select_time');
   String get remindersSelectDates => getString('reminders_select_dates');
   String get remindersMethodLabel => getString('reminders_method_label');
-  String get remindersNotification => getString('reminders_notification');
-  String get remindersNotificationDescription =>
-      getString('reminders_notification_description');
   String get remindersSound => getString('reminders_sound');
   String get remindersSoundDescription =>
       getString('reminders_sound_description');

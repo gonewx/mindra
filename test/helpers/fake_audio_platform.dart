@@ -109,8 +109,12 @@ class FakeAudioPlatform extends AudioplayersPlatformInterface {
     _source.remove(playerId);
   }
 
+  /// 各个源的时长（毫秒），没设置的按 60 秒
+  final durations = <String, int>{};
+
   @override
-  Future<int?> getDuration(String playerId) async => 60000;
+  Future<int?> getDuration(String playerId) async =>
+      durations[_source[playerId]] ?? 60000;
 
   @override
   Future<int?> getCurrentPosition(String playerId) async {

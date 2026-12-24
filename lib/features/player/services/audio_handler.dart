@@ -13,6 +13,7 @@ class MindraAudioHandler extends BaseAudioHandler
   bool _isPlaying = false;
   bool _isFavorited = false;
   AudioProcessingState _processingState = AudioProcessingState.idle;
+  bool _isSwitchingTrack = false;
 
   // 回调函数，用于通知外部控制器
   Function(String action)? _onSystemControlCallback;
@@ -26,11 +27,27 @@ class MindraAudioHandler extends BaseAudioHandler
     _onSystemControlCallback = callback;
   }
 
+  /// 自动切歌期间对系统保持“播放中”。
+  ///
+  /// 状态一变成暂停，前台服务和唤醒锁就会释放；应用在后台时，
+  /// Android 12 起不允许再启动前台服务，下一首可能随时被系统中断。
+  void beginTrackSwitch() => _isSwitchingTrack = true;
+
+  void endTrackSwitch() {
+    if (!_isSwitchingTrack) return;
+    _isSwitchingTrack = false;
+    _broadcastState();
+  }
+
   /// 广播当前播放状态给系统
   void _broadcastState() {
+    final playing = _isPlaying || _isSwitchingTrack;
+    final processingState = _isSwitchingTrack && !_isPlaying
+        ? AudioProcessingState.loading
+        : _processingState;
     playbackState.add(
       PlaybackState(
-        controls: _getControls(),
+        controls: _getControls(playing),
         systemActions: const {
           MediaAction.skipToPrevious,
           MediaAction.skipToNext,
@@ -41,8 +58,8 @@ class MindraAudioHandler extends BaseAudioHandler
         // 收藏是自定义动作，audio_service 会把它单列，不计入下标，
         // 所以上一首、播放/暂停、下一首对应 0、1、2；越界会在 Android 11-12L 上崩溃
         androidCompactActionIndices: const [0, 1, 2],
-        processingState: _processingState,
-        playing: _isPlaying,
+        processingState: processingState,
+        playing: playing,
         updatePosition: _position,
         bufferedPosition: _position,
         speed: _isPlaying ? 1.0 : 0.0, // 播放时速度为1.0，暂停时为0.0
@@ -57,7 +74,7 @@ class MindraAudioHandler extends BaseAudioHandler
   }
 
   /// 根据播放状态获取控制按钮
-  List<MediaControl> _getControls() {
+  List<MediaControl> _getControls(bool playing) {
     final favoriteIcon = _isFavorited
         ? 'drawable/ic_heart_filled'
         : 'drawable/ic_heart_empty';
@@ -73,7 +90,7 @@ class MindraAudioHandler extends BaseAudioHandler
         name: 'favorite',
       ),
       MediaControl.skipToPrevious,
-      _isPlaying ? MediaControl.pause : MediaControl.play,
+      playing ? MediaControl.pause : MediaControl.play,
       MediaControl.skipToNext,
     ];
   }

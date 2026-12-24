@@ -16,16 +16,20 @@ class NotificationService {
 
   bool _isInitialized = false;
 
+  /// 插件只在 Android 和 iOS 上能按时间安排通知
+  bool get isSupported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
   /// 初始化通知服务
   Future<void> initialize() async {
     if (_isInitialized) return;
 
     // 初始化时区数据
     tz.initializeTimeZones();
+    if (!isSupported) return;
 
     // Android 初始化设置
     const AndroidInitializationSettings initializationSettingsAndroid =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+        AndroidInitializationSettings('@drawable/ic_notification');
 
     // iOS 初始化设置
     const DarwinInitializationSettings initializationSettingsIOS =
@@ -35,16 +39,11 @@ class NotificationService {
           requestSoundPermission: false,
         );
 
-    // Linux 初始化设置
-    const LinuxInitializationSettings initializationSettingsLinux =
-        LinuxInitializationSettings(defaultActionName: 'Open notification');
-
     // 初始化设置
     const InitializationSettings initializationSettings =
         InitializationSettings(
           android: initializationSettingsAndroid,
           iOS: initializationSettingsIOS,
-          linux: initializationSettingsLinux,
         );
 
     // 初始化插件
@@ -73,21 +72,8 @@ class NotificationService {
     try {
       // Android 权限处理
       if (Platform.isAndroid) {
-        // 检查并请求通知权限
-        final notificationStatus = await Permission.notification.request();
-
-        // Android 13+ 需要特殊处理
-        final androidInfo = await _flutterLocalNotificationsPlugin
-            .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin
-            >()
-            ?.requestNotificationsPermission();
-
-        debugPrint('Android notification permission: $androidInfo');
-        debugPrint('Notification status: $notificationStatus');
-
-        return androidInfo == true &&
-            notificationStatus == PermissionStatus.granted;
+        // 只请求一次：换插件再请求一遍，用户拒绝后系统会马上又弹一次
+        return await Permission.notification.request().isGranted;
       }
 
       // iOS 权限处理
@@ -108,6 +94,9 @@ class NotificationService {
       return false;
     }
   }
+
+  /// 打开系统里本应用的设置页，打不开时返回 false
+  Future<bool> openSystemSettings() => openAppSettings();
 
   /// 检查通知权限状态
   Future<bool> areNotificationsEnabled() async {
@@ -140,132 +129,43 @@ class NotificationService {
     }
   }
 
-  /// 显示即时通知
-  Future<void> showNotification({
-    required int id,
-    required String title,
-    required String body,
-    String? payload,
-    NotificationDetails? notificationDetails,
-  }) async {
-    if (!_isInitialized) {
-      debugPrint('NotificationService not initialized');
-      return;
-    }
-
-    final details = notificationDetails ?? _getDefaultNotificationDetails();
-
-    try {
-      await _flutterLocalNotificationsPlugin.show(
-        id,
-        title,
-        body,
-        details,
-        payload: payload,
-      );
-      debugPrint('Notification shown: $title');
-    } catch (e) {
-      debugPrint('Error showing notification: $e');
-    }
-  }
-
-  /// 安排定时通知
-  Future<void> scheduleNotification({
-    required int id,
-    required String title,
-    required String body,
-    required DateTime scheduledDate,
-    String? payload,
-    NotificationDetails? notificationDetails,
-  }) async {
-    if (!_isInitialized) {
-      debugPrint('NotificationService not initialized');
-      return;
-    }
-
-    final details = notificationDetails ?? _getDefaultNotificationDetails();
-
-    try {
-      await _flutterLocalNotificationsPlugin.zonedSchedule(
-        id,
-        title,
-        body,
-        tz.TZDateTime.from(scheduledDate, tz.local),
-        details,
-        payload: payload,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
-        matchDateTimeComponents: DateTimeComponents.time,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      );
-      debugPrint('Notification scheduled: $title at $scheduledDate');
-    } catch (e) {
-      debugPrint('Error scheduling notification: $e');
-    }
-  }
-
-  /// 安排重复通知
+  /// 安排每周重复的通知，失败时抛出异常
   Future<void> scheduleRepeatingNotification({
     required int id,
     required String title,
     required String body,
     required TimeOfDay time,
     required List<int> weekdays, // 1=Monday, 7=Sunday
+    required NotificationDetails notificationDetails,
     String? payload,
-    NotificationDetails? notificationDetails,
   }) async {
     if (!_isInitialized) {
-      debugPrint('NotificationService not initialized');
-      return;
+      throw StateError('NotificationService not initialized');
     }
 
-    final details = notificationDetails ?? _getDefaultNotificationDetails();
+    final now = DateTime.now();
+    for (final (index, weekday) in weekdays.indexed) {
+      final daysAhead = (weekday - now.weekday) % 7;
+      DateTime at(int days) =>
+          DateTime(now.year, now.month, now.day + days, time.hour, time.minute);
+      var scheduledDate = at(daysAhead);
+      if (scheduledDate.isBefore(now)) scheduledDate = at(daysAhead + 7);
 
-    try {
-      // 为每个工作日安排独立的通知
-      for (int i = 0; i < weekdays.length; i++) {
-        final weekday = weekdays[i];
-        final notificationId = id + i;
-
-        // 计算下一个指定工作日的时间
-        final now = DateTime.now();
-        DateTime scheduledDate = DateTime(
-          now.year,
-          now.month,
-          now.day,
-          time.hour,
-          time.minute,
-        );
-
-        // 调整到指定的工作日
-        while (scheduledDate.weekday != weekday) {
-          scheduledDate = scheduledDate.add(const Duration(days: 1));
-        }
-
-        // 如果时间已过，推迟到下周
-        if (scheduledDate.isBefore(now)) {
-          scheduledDate = scheduledDate.add(const Duration(days: 7));
-        }
-
-        // 使用非精确定时的方式调度通知
-        await _flutterLocalNotificationsPlugin.zonedSchedule(
-          notificationId,
-          title,
-          body,
-          tz.TZDateTime.from(scheduledDate, tz.local),
-          details,
-          payload: payload,
-          uiLocalNotificationDateInterpretation:
-              UILocalNotificationDateInterpretation.absoluteTime,
-          matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        );
-      }
-
-      debugPrint('Repeating notifications scheduled for weekdays: $weekdays');
-    } catch (e) {
-      debugPrint('Error scheduling repeating notification: $e');
+      // 使用非精确定时，不需要精确闹钟权限
+      await _flutterLocalNotificationsPlugin.zonedSchedule(
+        id + index,
+        title,
+        body,
+        tz.TZDateTime.from(scheduledDate, tz.local),
+        notificationDetails,
+        payload: payload,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
     }
+    debugPrint('Repeating notifications scheduled for weekdays: $weekdays');
   }
 
   /// 取消指定通知
@@ -299,70 +199,38 @@ class NotificationService {
     }
   }
 
-  /// 获取默认通知详情
-  NotificationDetails _getDefaultNotificationDetails() {
-    const androidDetails = AndroidNotificationDetails(
-      'meditation_reminders',
-      '冥想提醒',
-      channelDescription: '冥想应用的每日提醒通知',
-      importance: Importance.high,
-      priority: Priority.high,
-      showWhen: false,
-      icon: '@mipmap/ic_launcher',
-      largeIcon: DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
-      styleInformation: BigTextStyleInformation(''),
-      enableVibration: true,
-      playSound: true,
-    );
-
-    const iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-      sound: 'default',
-    );
-
-    const linuxDetails = LinuxNotificationDetails();
-
-    return const NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
-      linux: linuxDetails,
-    );
-  }
-
   /// 创建冥想提醒通知详情
   NotificationDetails createMeditationReminderDetails({
     bool enableSound = true,
     bool enableVibration = true,
+    String channelName = '冥想提醒',
+    String channelDescription = '按设定时间提醒您冥想',
   }) {
-    final androidDetails = AndroidNotificationDetails(
+    // Android 8 起，声音和振动在渠道创建后就不能再改，所以每种组合各用一个渠道
+    final channelId = [
       'meditation_reminders',
-      '冥想提醒',
-      channelDescription: '冥想应用的每日提醒通知',
-      importance: Importance.high,
-      priority: Priority.high,
-      showWhen: false,
-      icon: '@mipmap/ic_launcher',
-      largeIcon: const DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
-      styleInformation: const BigTextStyleInformation(''),
-      enableVibration: enableVibration,
-      playSound: enableSound,
-    );
-
-    final iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: enableSound,
-      sound: enableSound ? 'default' : null,
-    );
-
-    const linuxDetails = LinuxNotificationDetails();
+      if (!enableSound) 'no_sound',
+      if (!enableVibration) 'no_vibration',
+    ].join('_');
 
     return NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
-      linux: linuxDetails,
+      android: AndroidNotificationDetails(
+        channelId,
+        channelName,
+        channelDescription: channelDescription,
+        importance: Importance.high,
+        priority: Priority.high,
+        showWhen: false,
+        styleInformation: const BigTextStyleInformation(''),
+        enableVibration: enableVibration,
+        playSound: enableSound,
+      ),
+      iOS: DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: enableSound,
+        sound: enableSound ? 'default' : null,
+      ),
     );
   }
 

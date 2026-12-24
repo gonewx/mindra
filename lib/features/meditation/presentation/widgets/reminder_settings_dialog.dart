@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../../goals/domain/entities/user_goal.dart';
 import '../../../goals/data/services/goal_service.dart';
@@ -13,7 +15,11 @@ class ReminderSettingsDialog extends StatefulWidget {
     super.key,
     this.currentGoal,
     this.onGoalUpdated,
+    this.reminderService,
   });
+
+  /// 仅供测试替换
+  final ReminderSchedulerService? reminderService;
 
   @override
   State<ReminderSettingsDialog> createState() => _ReminderSettingsDialogState();
@@ -23,22 +29,44 @@ class _ReminderSettingsDialogState extends State<ReminderSettingsDialog> {
   late TimeOfDay _selectedReminderTime;
   bool _isReminderEnabled = true;
   bool _isLoading = false;
-  List<Weekday> _selectedDays = WeekdayExtension.allWeekdays;
+  late List<Weekday> _selectedDays;
+  bool _permissionMissing = false;
+  String? _saveError;
   bool _enableSound = true;
   bool _enableVibration = true;
 
-  final ReminderSchedulerService _reminderService = ReminderSchedulerService();
+  late final ReminderSchedulerService _reminderService =
+      widget.reminderService ?? ReminderSchedulerService();
 
   @override
   void initState() {
     super.initState();
     _selectedReminderTime =
         widget.currentGoal?.reminderTime ?? const TimeOfDay(hour: 9, minute: 0);
-    _isReminderEnabled = widget.currentGoal?.isReminderEnabled ?? false;
-    _selectedDays =
-        widget.currentGoal?.reminderDays ?? WeekdayExtension.allWeekdays;
+    _isReminderEnabled =
+        _reminderService.isSupported &&
+        (widget.currentGoal?.isReminderEnabled ?? false);
+    // 复制一份：默认目标里的列表是常量，不能直接增删
+    _selectedDays = List.of(
+      widget.currentGoal?.reminderDays ?? WeekdayExtension.allWeekdays,
+    );
     _enableSound = widget.currentGoal?.enableSound ?? true;
     _enableVibration = widget.currentGoal?.enableVibration ?? true;
+    if (_isReminderEnabled) _checkPermission();
+  }
+
+  Future<void> _checkPermission() async {
+    final granted = await _reminderService.checkNotificationPermissions();
+    if (mounted) setState(() => _permissionMissing = !granted);
+  }
+
+  /// 当前需要告诉用户的问题，没有则为 null
+  String? _problem(AppLocalizations l10n) {
+    if (!_reminderService.isSupported) return l10n.remindersUnsupported;
+    if (!_isReminderEnabled) return _saveError;
+    if (_selectedDays.isEmpty) return l10n.remindersSelectOneDay;
+    if (_permissionMissing) return l10n.remindersPermissionMissing;
+    return _saveError;
   }
 
   @override
@@ -88,7 +116,7 @@ class _ReminderSettingsDialogState extends State<ReminderSettingsDialog> {
             ),
 
             // Scrollable content
-            Expanded(
+            Flexible(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
                 child: Column(
@@ -96,6 +124,15 @@ class _ReminderSettingsDialogState extends State<ReminderSettingsDialog> {
                   children: [
                     // 开启提醒
                     _buildReminderToggle(theme, l10n),
+                    if (_problem(l10n) case final problem?) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        problem,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 24),
 
                     // 提醒时间
@@ -126,11 +163,9 @@ class _ReminderSettingsDialogState extends State<ReminderSettingsDialog> {
                         theme,
                       ),
                       const SizedBox(height: 12),
+                      _buildNotificationOptions(theme, l10n),
+                      const SizedBox(height: 24),
                     ],
-                    const SizedBox(height: 24),
-
-                    // 通知选项
-                    _buildNotificationOptions(theme, l10n),
                   ],
                 ),
               ),
@@ -163,7 +198,7 @@ class _ReminderSettingsDialogState extends State<ReminderSettingsDialog> {
                   ),
                   const SizedBox(width: 16),
                   ElevatedButton(
-                    onPressed: _isLoading ? null : _saveReminderSettings,
+                    onPressed: _canSave ? _saveReminderSettings : null,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: theme.colorScheme.primary,
                       foregroundColor: theme.colorScheme.onPrimary,
@@ -196,6 +231,11 @@ class _ReminderSettingsDialogState extends State<ReminderSettingsDialog> {
       ),
     );
   }
+
+  bool get _canSave =>
+      !_isLoading &&
+      _reminderService.isSupported &&
+      !(_isReminderEnabled && _selectedDays.isEmpty);
 
   Widget _buildReminderToggle(ThemeData theme, AppLocalizations l10n) {
     return Container(
@@ -232,13 +272,11 @@ class _ReminderSettingsDialogState extends State<ReminderSettingsDialog> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '提醒时间可能会有几分钟的偏差，这是为了节省电池并符合系统政策。',
+                  l10n.remindersDelayNote,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                     fontSize: 11,
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -246,11 +284,9 @@ class _ReminderSettingsDialogState extends State<ReminderSettingsDialog> {
           const SizedBox(width: 8),
           Switch(
             value: _isReminderEnabled,
-            onChanged: (value) {
-              setState(() {
-                _isReminderEnabled = value;
-              });
-            },
+            onChanged: _reminderService.isSupported
+                ? (value) => setState(() => _isReminderEnabled = value)
+                : null,
             activeColor: theme.colorScheme.primary,
           ),
         ],
@@ -443,15 +479,6 @@ class _ReminderSettingsDialogState extends State<ReminderSettingsDialog> {
           ),
           const SizedBox(height: 12),
           _buildNotificationOption(
-            l10n.remindersNotification,
-            l10n.remindersNotificationDescription,
-            Icons.notifications,
-            true,
-            theme,
-            (value) {},
-          ),
-          const SizedBox(height: 8),
-          _buildNotificationOption(
             l10n.remindersSound,
             l10n.remindersSoundDescription,
             Icons.volume_up,
@@ -563,62 +590,63 @@ class _ReminderSettingsDialogState extends State<ReminderSettingsDialog> {
     }
   }
 
+  /// 确认有通知权限；被拒绝时引导去系统设置，回来后重新检查
+  Future<bool> _ensurePermission(AppLocalizations l10n) async {
+    if (await _reminderService.requestNotificationPermissions()) return true;
+    if (!mounted) return false;
+
+    final goToSettings = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.permissionsTitle),
+        content: Text(l10n.permissionsDescription),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l10n.actionGoToSettings),
+          ),
+        ],
+      ),
+    );
+    if (goToSettings != true) return false;
+
+    final returned = Completer<void>();
+    final listener = AppLifecycleListener(
+      onResume: () {
+        if (!returned.isCompleted) returned.complete();
+      },
+    );
+    try {
+      if (!await _reminderService.openSystemSettings()) return false;
+      await returned.future;
+      return await _reminderService.checkNotificationPermissions();
+    } finally {
+      listener.dispose();
+    }
+  }
+
   Future<void> _saveReminderSettings() async {
     if (_isLoading) return;
     final l10n = AppLocalizations.of(context)!;
 
     setState(() {
       _isLoading = true;
+      _saveError = null;
     });
 
     try {
-      // 先请求通知权限
       if (_isReminderEnabled) {
-        final hasPermission = await _reminderService
-            .requestNotificationPermissions();
-        if (!hasPermission) {
-          if (mounted) {
-            // 显示权限说明对话框
-            final shouldContinue = await showDialog<bool>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: Text(l10n.permissionsTitle),
-                content: Text(l10n.permissionsDescription),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    child: Text(l10n.cancel),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(context, true),
-                    child: Text(l10n.actionGoToSettings),
-                  ),
-                ],
-              ),
-            );
-
-            if (shouldContinue != true) {
-              setState(() {
-                _isLoading = false;
-                _isReminderEnabled = false;
-              });
-              return;
-            }
-
-            // 打开系统设置
-            // 注意：这里只是保存设置，用户需要手动开启权限后重新设置
-          }
-        }
+        final granted = await _ensurePermission(l10n);
+        if (!mounted) return;
+        setState(() => _permissionMissing = !granted);
+        if (!granted) return; // 没有权限就不保存，原因显示在对话框里
       }
 
-      // 保存设置到目标服务
-      await GoalService.updateGoal(reminderTime: _selectedReminderTime);
-
-      // 获取更新后的目标
-      final currentGoal = await GoalService.getGoal();
-
-      // 更新所有提醒设置
-      final updatedGoal = currentGoal.copyWith(
+      final updatedGoal = (await GoalService.getGoal()).copyWith(
         reminderTime: _selectedReminderTime,
         isReminderEnabled: _isReminderEnabled,
         reminderDays: _selectedDays,
@@ -627,10 +655,9 @@ class _ReminderSettingsDialogState extends State<ReminderSettingsDialog> {
         updatedAt: DateTime.now(),
       );
 
-      await GoalService.saveGoal(updatedGoal);
-
-      // 更新提醒调度
+      // 先安排再保存：安排失败时不能留下“已开启”的设置
       await _reminderService.updateReminderSettings(updatedGoal);
+      await GoalService.saveGoal(updatedGoal);
 
       // 通知回调
       widget.onGoalUpdated?.call(updatedGoal);
@@ -654,17 +681,9 @@ class _ReminderSettingsDialogState extends State<ReminderSettingsDialog> {
         Navigator.of(context).pop();
       }
     } catch (e) {
+      // 对话框还开着，提示条会被遮住，所以直接写在对话框里
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(l10n.remindersSaveFailed(e.toString())),
-            backgroundColor: Theme.of(context).colorScheme.error,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
+        setState(() => _saveError = l10n.remindersSaveFailed(e.toString()));
       }
     } finally {
       if (mounted) {

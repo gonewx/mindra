@@ -81,7 +81,7 @@ class ThemeProvider extends ChangeNotifier {
   }
 
   /// Get system locale with fallback to supported locales
-  Locale _getSystemLocale() {
+  static Locale _getSystemLocale() {
     try {
       final systemLocale = ui.PlatformDispatcher.instance.locale;
 
@@ -142,6 +142,14 @@ class ThemeProvider extends ChangeNotifier {
     } catch (e) {
       debugPrint('Error saving theme mode: $e');
     }
+  }
+
+  /// 已保存的界面语言，供没有界面上下文的地方（如安排通知）使用
+  static Future<Locale> loadSavedLocale() async {
+    final prefs = await SharedPreferences.getInstance();
+    final parts = (prefs.getString(_localeKey) ?? '').split('_');
+    if (!const ['zh', 'en'].contains(parts.first)) return _getSystemLocale();
+    return Locale(parts.first, parts.length > 1 ? parts[1] : '');
   }
 
   /// Update locale and save to preferences

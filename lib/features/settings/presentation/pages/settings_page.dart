@@ -6,6 +6,9 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/theme_provider.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/services/reminder_scheduler_service.dart';
+import '../../../goals/data/services/goal_service.dart';
+import '../../../meditation/presentation/widgets/reminder_settings_dialog.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -15,10 +18,6 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  bool _notificationsEnabled = true;
-  bool _dailyReminderEnabled = true;
-  bool _sessionReminderEnabled = true;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -114,7 +113,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 _SettingItem(
                   icon: Icons.notifications,
                   title: localizations.notificationSettings,
-                  onTap: _showNotificationDialog,
+                  onTap: _showReminderSettings,
                 ),
                 _SettingItem(
                   icon: Icons.view_module,
@@ -152,111 +151,19 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  void _showNotificationDialog() {
-    final localizations = AppLocalizations.of(context)!;
-    showDialog(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: Text(
-            localizations.notificationSettingsTitle,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          content: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.of(context).size.width * 0.8,
-              maxHeight: MediaQuery.of(context).size.height * 0.6,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SwitchListTile(
-                    title: Text(
-                      localizations.pushNotifications,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    subtitle: Text(
-                      localizations.pushNotificationsDesc,
-                      style: Theme.of(context).textTheme.bodySmall,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    value: _notificationsEnabled,
-                    onChanged: (value) {
-                      setState(() {
-                        _notificationsEnabled = value;
-                      });
-                      this.setState(() {});
-                    },
-                  ),
-                  SwitchListTile(
-                    title: Text(
-                      localizations.dailyReminder,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    subtitle: Text(
-                      localizations.dailyReminderDesc,
-                      style: Theme.of(context).textTheme.bodySmall,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    value: _dailyReminderEnabled,
-                    onChanged: (value) {
-                      setState(() {
-                        _dailyReminderEnabled = value;
-                      });
-                      this.setState(() {});
-                    },
-                  ),
-                  SwitchListTile(
-                    title: Text(
-                      localizations.sessionReminder,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    subtitle: Text(
-                      localizations.sessionReminderDesc,
-                      style: Theme.of(context).textTheme.bodySmall,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    value: _sessionReminderEnabled,
-                    onChanged: (value) {
-                      setState(() {
-                        _sessionReminderEnabled = value;
-                      });
-                      this.setState(() {});
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(localizations.cancel),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(localizations.notificationSettingsSaved),
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    behavior: SnackBarBehavior.floating,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                );
-              },
-              child: Text(localizations.confirm),
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _showReminderSettings() async {
+    final goal = await GoalService.getGoal();
+    if (!mounted) return;
+    await showReminderSettingsDialog(context, currentGoal: goal);
+  }
+
+  Future<void> _changeLanguage(
+    ThemeProvider themeProvider,
+    Locale locale,
+  ) async {
+    await themeProvider.setLocale(locale);
+    // 已安排的提醒里存的是旧语言的文字，需要重新安排
+    await ReminderSchedulerService().refresh();
   }
 
   void _showThemeDialog(ThemeProvider themeProvider) {
@@ -326,7 +233,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   groupValue: themeProvider.locale,
                   onChanged: (value) {
                     if (value != null) {
-                      themeProvider.setLocale(value);
+                      _changeLanguage(themeProvider, value);
                     }
                     Navigator.pop(context);
                   },
@@ -340,7 +247,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   groupValue: themeProvider.locale,
                   onChanged: (value) {
                     if (value != null) {
-                      themeProvider.setLocale(value);
+                      _changeLanguage(themeProvider, value);
                     }
                     Navigator.pop(context);
                   },

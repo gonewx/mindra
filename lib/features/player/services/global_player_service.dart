@@ -69,6 +69,7 @@ class GlobalPlayerService extends ChangeNotifier {
   bool _backgroundAutoAdvanceTriggered = false;
   double _backgroundLastKnownPosSeconds = 0.0;
   String? _backgroundLastMediaId; // 记录上次处理的媒体ID
+  String? _backgroundPositionMediaId; // _backgroundLastKnownPosSeconds 属于哪个素材
   // 内部切歌标记：用于抑制"被中断"误判
   bool _isInternalTrackSwitch = false;
 
@@ -83,6 +84,9 @@ class GlobalPlayerService extends ChangeNotifier {
   /// 素材加载失败通知，由应用统一提示用户
   Stream<MediaUnavailableException> get loadFailures =>
       _loadFailureController.stream;
+
+  // 用户明确停止播放：此时才让系统撤掉播放通知
+  bool _isStopped = true;
 
   // 防止重复触发playNext的标记
   bool _isPlayNextInProgress = false;
@@ -499,7 +503,26 @@ class GlobalPlayerService extends ChangeNotifier {
     });
   }
 
+  /// 自动切歌期间让系统控制保持“播放中”，见 [MindraAudioHandler.beginTrackSwitch]
+  void _setTrackSwitching(bool switching) {
+    try {
+      switching
+          ? audioHandler.beginTrackSwitch()
+          : audioHandler.endTrackSwitch();
+    } catch (e) {
+      debugPrint('Error updating track switch state: $e');
+    }
+  }
+
   void _handlePlayingStateChange(bool isPlaying) {
+    if (isPlaying) {
+      _isStopped = false;
+    } else if (_audioPlayer.currentState == MindraPlayerState.completed &&
+        _repeatMode != RepeatMode.none) {
+      // 播完后马上会接着播，要赶在“已停止”广播出去之前
+      _setTrackSwitching(true);
+    }
+
     // 同步状态到 AudioHandler（只在状态变化时）
     if (_isPlaying != isPlaying) {
       try {
@@ -527,7 +550,10 @@ class GlobalPlayerService extends ChangeNotifier {
   ) {
     switch (state) {
       case MindraPlayerState.stopped:
-        return audio_service.AudioProcessingState.idle;
+        // 刚加载好也是 stopped；idle 会让系统撤掉通知，只在真正停止时使用
+        return _isStopped
+            ? audio_service.AudioProcessingState.idle
+            : audio_service.AudioProcessingState.ready;
       case MindraPlayerState.loading:
         return audio_service.AudioProcessingState.loading;
       case MindraPlayerState.buffering:
@@ -678,6 +704,7 @@ class GlobalPlayerService extends ChangeNotifier {
   Future<void> _restartCurrentTrack() async {
     if (_currentMedia == null) {
       debugPrint('Cannot restart: no current media');
+      _setTrackSwitching(false);
       return;
     }
 
@@ -727,6 +754,8 @@ class GlobalPlayerService extends ChangeNotifier {
       debugPrint('Error restarting track: $e');
       // 发生错误时，尝试文件重新加载的方法
       await _restartWithFileReload();
+    } finally {
+      _setTrackSwitching(false);
     }
   }
 
@@ -1014,8 +1043,9 @@ class GlobalPlayerService extends ChangeNotifier {
           break;
         case 'stop':
           _wasUserInitiatedPause = true;
+          _isStopped = true;
+          await _saveLastPlayedPosition(); // 停止后位置会归零，要先保存
           await _audioPlayer.stop();
-          await _saveLastPlayedPosition();
           await _pauseSoundEffects();
           AudioFocusManager().notifyMainAudioStopped();
           // 停止所有活跃的会话
@@ -1238,6 +1268,7 @@ class GlobalPlayerService extends ChangeNotifier {
       if (_currentMedia?.id == media.id) {
         await _audioPlayer.clearSource();
         _isPlaying = false;
+        _isStopped = true;
         _playerState = MindraPlayerState.stopped;
         _currentPosition = 0.0;
         _totalDuration = media.duration.toDouble();
@@ -1382,8 +1413,9 @@ class GlobalPlayerService extends ChangeNotifier {
       debugPrint('AudioHandler stop failed: $e');
     }
 
+    _isStopped = true;
+    await _saveLastPlayedPosition(); // 停止后位置会归零，要先保存
     await _audioPlayer.stop();
-    await _saveLastPlayedPosition();
     await _pauseSoundEffects();
 
     // 通知音频焦点管理器音频停止
@@ -1433,6 +1465,7 @@ class GlobalPlayerService extends ChangeNotifier {
     final playlist = _currentPlaylist;
     if (playlist.isEmpty) {
       debugPrint('playNext called but playlist is empty');
+      _setTrackSwitching(false);
       return;
     }
 
@@ -1441,6 +1474,7 @@ class GlobalPlayerService extends ChangeNotifier {
 
     final shouldAutoPlay = fromCompletion || _isPlaying;
     final oldIndex = _currentIndex;
+    if (shouldAutoPlay) _setTrackSwitching(true);
 
     try {
       debugPrint(
@@ -1528,6 +1562,8 @@ class GlobalPlayerService extends ChangeNotifier {
         _isInternalTrackSwitch = false;
       });
 
+      _setTrackSwitching(false);
+
       // 清除playNext执行标记
       _isPlayNextInProgress = false;
       debugPrint('playNext execution completed, flag cleared');
@@ -1584,7 +1620,12 @@ class GlobalPlayerService extends ChangeNotifier {
     }
 
     // 使用增强版会话管理器切换媒体，避免数据丢失
-    await _switchSkippingUnavailable(-1, wasPlaying);
+    if (wasPlaying) _setTrackSwitching(true);
+    try {
+      await _switchSkippingUnavailable(-1, wasPlaying);
+    } finally {
+      _setTrackSwitching(false);
+    }
   }
 
   /// 切到 [_currentIndex]，遇到无法加载的素材就沿 [step] 方向继续找。
@@ -1941,7 +1982,9 @@ class GlobalPlayerService extends ChangeNotifier {
 
     // 保存到数据库
     try {
-      await _mediaDataSource.updateMediaItem(_currentMedia!);
+      // 只改收藏这一列：内存里的标题、分类可能已经过时
+      await _mediaDataSource.toggleFavorite(_currentMedia!.id, _isFavorited);
+      _updateFavoriteInPlaylists(_currentMedia!.id, _isFavorited);
       debugPrint(
         '✓ Favorite status saved to database: ${_currentMedia!.title} -> $_isFavorited',
       );
@@ -1955,10 +1998,22 @@ class GlobalPlayerService extends ChangeNotifier {
 
     // 更新 AudioHandler 的收藏状态
     debugPrint('Updating AudioHandler with favorite status: $_isFavorited');
-    audioHandler.updateFavoriteStatus(_isFavorited);
+    try {
+      audioHandler.updateFavoriteStatus(_isFavorited);
+    } catch (e) {
+      debugPrint('Error syncing favorite status to AudioHandler: $e');
+    }
 
     notifyListeners();
     debugPrint('toggleFavorite: Complete - notifyListeners() called');
+  }
+
+  /// 播放列表是加载时的副本，不同步的话切走再切回来会显示旧的收藏状态
+  void _updateFavoriteInPlaylists(String id, bool isFavorite) {
+    MediaItem update(MediaItem item) =>
+        item.id == id ? item.copyWith(isFavorite: isFavorite) : item;
+    _mediaItems = _mediaItems.map(update).toList();
+    _shuffledItems = _shuffledItems.map(update).toList();
   }
 
   void setSleepTimer(int minutes) {
@@ -1973,6 +2028,7 @@ class GlobalPlayerService extends ChangeNotifier {
       // 完成冥想会话以确保统计数据被正确记录
       await _completeMeditationSession();
 
+      _sleepTimer = null;
       _sleepTimerMinutes = 0;
       notifyListeners();
     });
@@ -2217,6 +2273,7 @@ class GlobalPlayerService extends ChangeNotifier {
 
       _backgroundAutoAdvanceTriggered = false;
       _backgroundLastKnownPosSeconds = _currentPosition;
+      _backgroundPositionMediaId = _currentMedia?.id;
       // 记录当前媒体ID便于未来扩展（例如跨媒体校验）
       _backgroundCompletionTimer = Timer.periodic(
         const Duration(milliseconds: 500),
@@ -2245,9 +2302,20 @@ class GlobalPlayerService extends ChangeNotifier {
             return;
           }
 
+          // 暂停时不会播完，不能替用户切歌
+          if (!_isPlaying) return;
+
           // 优先从底层读取位置与时长，避免前台流在后台不更新
+          final mediaId = _currentMedia?.id;
           final posDur = await _audioPlayer.getCurrentPosition();
           final dur = await _audioPlayer.getDuration();
+          if (mediaId != _currentMedia?.id || !_isPlaying) return;
+
+          // 上一首的进度不能拿来判断这一首是否播完
+          if (mediaId != _backgroundPositionMediaId) {
+            _backgroundPositionMediaId = mediaId;
+            _backgroundLastKnownPosSeconds = 0.0;
+          }
           final pos = (posDur ?? Duration(seconds: _currentPosition.toInt()))
               .inSeconds
               .toDouble();

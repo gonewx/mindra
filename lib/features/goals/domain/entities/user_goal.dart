@@ -154,16 +154,15 @@ class UserGoal extends Equatable {
       return WeekdayExtension.allWeekdays;
     }
 
-    final reminderDaysString = reminderDaysValue.toString();
-    final dayStrings = reminderDaysString.split(',');
-
-    // 尝试从枚举名称解析
-    try {
-      return WeekdayListExtension.fromStringList(dayStrings);
-    } catch (_) {
-      // 如果失败，尝试从本地化字符串解析（兼容旧数据）
-      return WeekdayListExtension.fromLocalizedStringList(dayStrings);
-    }
+    // 枚举名称和旧版的“周一”都能识别；空字符串表示一天都没选
+    return WeekdayListExtension.fromLocalizedStringList(
+      reminderDaysValue
+          .toString()
+          .split(',')
+          .map((day) => day.trim())
+          .where((day) => day.isNotEmpty)
+          .toList(),
+    );
   }
 
   // 转换为 JSON 字符串用于存储

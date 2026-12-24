@@ -66,7 +66,13 @@ void main() {
       );
 
   /// 等会话写库后，核对记录的时长与实际播放的时长一致
-  Future<void> expectRecorded(String id, {required bool completed}) async {
+  ///
+  /// [heard] 用于切歌：假平台要等上一首写完库才暂停，机器繁忙时会多播一截
+  Future<void> expectRecorded(
+    String id, {
+    required bool completed,
+    Duration? heard,
+  }) async {
     Map<String, Object?>? session;
     for (var i = 0; i < 100; i++) {
       session = (await DatabaseHelper.getAllMeditationSessions())
@@ -76,7 +82,7 @@ void main() {
       await wait(100);
     }
     expect(session?['is_completed'], completed ? 1 : 0);
-    final played = platform.playedOf(p.join(root.path, '$id.mp3'));
+    final played = heard ?? platform.playedOf(p.join(root.path, '$id.mp3'));
     expect(played, greaterThan(const Duration(seconds: 1)));
     expect(
       session!['actual_duration'],
@@ -170,11 +176,12 @@ void main() {
   test('手动切歌：上一首存为未听完，下一首单独记录', () async {
     await service.loadMedia('a');
     await wait(1300);
+    final heard = platform.playedOf(p.join(root.path, 'a.mp3'));
     await service.playNext();
     await wait(1300);
     await service.pause();
     await wait(100);
-    await expectRecorded('a', completed: false);
+    await expectRecorded('a', completed: false, heard: heard);
     await expectRecorded('b', completed: false);
   });
 

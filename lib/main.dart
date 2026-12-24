@@ -31,6 +31,9 @@ late MindraAudioHandler _audioHandler;
 // 提供全局访问 AudioHandler 的方法
 MindraAudioHandler get audioHandler => _audioHandler;
 
+@visibleForTesting
+set audioHandler(MindraAudioHandler handler) => _audioHandler = handler;
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -41,12 +44,13 @@ void main() async {
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.gonewx.mindra.app.channel.audio',
         androidNotificationChannelName: 'Mindra 冥想音频播放',
-        androidNotificationOngoing:
-            false, // 改为false以兼容androidStopForegroundOnPause
+        androidNotificationOngoing: false,
         androidNotificationIcon: 'drawable/ic_notification',
         notificationColor: Color(0xFF6366F1), // 设置通知颜色，系统会用此颜色tint图标
         androidShowNotificationBadge: true,
-        androidStopForegroundOnPause: false, // 保持前台服务
+        // 暂停或播完后释放前台服务和唤醒锁，通知仍保留，可以从那里继续播放。
+        // 自动切歌时不会触发，见 MindraAudioHandler.beginTrackSwitch
+        androidStopForegroundOnPause: true,
         // 预加载资源配置
         preloadArtwork: false,
         artDownscaleWidth: 256,
