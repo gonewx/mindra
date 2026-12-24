@@ -358,51 +358,11 @@ class MeditationSessionManager {
       if (kIsWeb) {
         await WebStorageHelper.insertMeditationSession(session);
       } else {
-        // 检查并确保对应的MediaItem存在，避免外键约束错误
-        await _ensureMediaItemExists(session);
         await DatabaseHelper.insertMeditationSession(session.toMap());
       }
     } catch (e) {
       debugPrint('Error saving session to database: $e');
       rethrow;
-    }
-  }
-
-  /// 确保MediaItem存在，如果不存在则创建一个临时记录
-  static Future<void> _ensureMediaItemExists(MeditationSession session) async {
-    try {
-      // 检查MediaItem是否存在
-      final existingItem = await DatabaseHelper.getMediaItemById(
-        session.mediaItemId,
-      );
-
-      if (existingItem == null) {
-        debugPrint(
-          'MediaItem ${session.mediaItemId} not found, creating temporary record',
-        );
-
-        // 创建临时MediaItem记录
-        final tempMediaItem = {
-          'id': session.mediaItemId,
-          'title': session.title,
-          'description': '临时创建的媒体记录（由会话管理器自动生成）',
-          'file_path': 'temp://placeholder',
-          'type': 'audio',
-          'category': session.type.name,
-          'duration': session.duration,
-          'created_at': session.startTime.millisecondsSinceEpoch,
-          'play_count': 0,
-          'tags': '',
-          'is_favorite': 0,
-          'sort_index': 0,
-        };
-
-        await DatabaseHelper.insertMediaItem(tempMediaItem);
-        debugPrint('Created temporary MediaItem for session ${session.id}');
-      }
-    } catch (e) {
-      debugPrint('Error ensuring MediaItem exists: $e');
-      // 不重新抛出错误，让会话保存继续尝试
     }
   }
 

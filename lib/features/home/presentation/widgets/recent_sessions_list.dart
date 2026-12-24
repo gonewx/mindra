@@ -246,9 +246,25 @@ class _RecentSessionsListState extends State<RecentSessionsList> {
             isListView: true,
             thumbnailSize: 52.0,
             cardPadding: const EdgeInsets.all(10),
-            onTap: () => context.go(
-              '${AppRouter.player}?mediaId=${sessionWithMedia.session.mediaItemId}',
-            ),
+            onTap: () {
+              if (sessionWithMedia.mediaItem == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      AppLocalizations.of(
+                            context,
+                          )?.recentSessionsMediaDeleted ??
+                          'This material has been deleted',
+                    ),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+                return;
+              }
+              context.go(
+                '${AppRouter.player}?mediaId=${sessionWithMedia.session.mediaItemId}',
+              );
+            },
           ),
         );
       }).toList(),

@@ -342,24 +342,7 @@ class DatabaseHelper {
       ''');
 
       // Create meditation_sessions table
-      await db.execute('''
-        CREATE TABLE $_meditationSessionsTable (
-          id TEXT PRIMARY KEY,
-          media_item_id TEXT NOT NULL,
-          title TEXT NOT NULL,
-          duration INTEGER NOT NULL,
-          actual_duration INTEGER NOT NULL,
-          start_time INTEGER NOT NULL,
-          end_time INTEGER,
-          type TEXT NOT NULL,
-          sound_effects TEXT,
-          rating REAL DEFAULT 0.0,
-          notes TEXT,
-          is_completed INTEGER DEFAULT 0,
-          default_image_index INTEGER DEFAULT 1,
-          FOREIGN KEY (media_item_id) REFERENCES $_mediaItemsTable (id)
-        )
-      ''');
+      await db.execute(_createSessionsTableSql(_meditationSessionsTable));
 
       // Create user_preferences table
       await db.execute('''
@@ -452,6 +435,11 @@ class DatabaseHelper {
             // 如果列已存在，不抛出错误
           }
         }
+
+        // 版本3到版本4：去掉会话表对素材表的外键，删除素材后仍保留冥想记录
+        if (oldVersion < 4) {
+          await _rebuildSessionsTableWithoutForeignKey(db);
+        }
       }
 
       debugPrint('Database upgrade completed successfully');
@@ -459,6 +447,57 @@ class DatabaseHelper {
       debugPrint('Error upgrading database: $e');
       rethrow;
     }
+  }
+
+  /// 会话表不对 media_items 设外键：素材删除后，冥想记录和统计要继续保留。
+  static String _createSessionsTableSql(String tableName) =>
+      '''
+        CREATE TABLE $tableName (
+          id TEXT PRIMARY KEY,
+          media_item_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          duration INTEGER NOT NULL,
+          actual_duration INTEGER NOT NULL,
+          start_time INTEGER NOT NULL,
+          end_time INTEGER,
+          type TEXT NOT NULL,
+          sound_effects TEXT,
+          rating REAL DEFAULT 0.0,
+          notes TEXT,
+          is_completed INTEGER DEFAULT 0,
+          default_image_index INTEGER DEFAULT 1
+        )
+      ''';
+
+  /// SQLite 不能直接删除外键，只能重建表。
+  /// onUpgrade 在事务里执行，中途失败会整体回滚，不会丢数据。
+  static Future<void> _rebuildSessionsTableWithoutForeignKey(
+    Database db,
+  ) async {
+    const newTable = '${_meditationSessionsTable}_v4';
+    await db.execute('DROP TABLE IF EXISTS $newTable');
+    await db.execute(_createSessionsTableSql(newTable));
+
+    Future<Set<String>> columnsOf(String table) async => {
+      for (final row in await db.rawQuery('PRAGMA table_info($table)'))
+        row['name'] as String,
+    };
+    final columns = (await columnsOf(
+      newTable,
+    )).intersection(await columnsOf(_meditationSessionsTable)).join(', ');
+
+    await db.execute(
+      'INSERT INTO $newTable ($columns) '
+      'SELECT $columns FROM $_meditationSessionsTable',
+    );
+    await db.execute('DROP TABLE $_meditationSessionsTable');
+    await db.execute(
+      'ALTER TABLE $newTable RENAME TO $_meditationSessionsTable',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_meditation_sessions_start_time '
+      'ON $_meditationSessionsTable(start_time)',
+    );
   }
 
   /// 确保所有必需的表都存在
@@ -497,24 +536,7 @@ class DatabaseHelper {
       // 检查并创建meditation_sessions表
       if (!existingTableNames.contains(_meditationSessionsTable)) {
         debugPrint('Creating missing $_meditationSessionsTable table');
-        await db.execute('''
-          CREATE TABLE $_meditationSessionsTable (
-            id TEXT PRIMARY KEY,
-            media_item_id TEXT NOT NULL,
-            title TEXT NOT NULL,
-            duration INTEGER NOT NULL,
-            actual_duration INTEGER NOT NULL,
-            start_time INTEGER NOT NULL,
-            end_time INTEGER,
-            type TEXT NOT NULL,
-            sound_effects TEXT,
-            rating REAL,
-            notes TEXT,
-            is_completed INTEGER,
-            default_image_index INTEGER DEFAULT 1,
-            FOREIGN KEY (media_item_id) REFERENCES $_mediaItemsTable (id)
-          )
-        ''');
+        await db.execute(_createSessionsTableSql(_meditationSessionsTable));
       }
 
       // 检查并创建user_preferences表
@@ -865,26 +887,16 @@ class DatabaseHelper {
 
     final db = await database;
 
-    // 开始事务以确保数据一致性
-    await db.transaction((txn) async {
-      // 首先删除相关的冥想会话记录
-      await txn.delete(
-        _meditationSessionsTable,
-        where: 'media_item_id = ?',
-        whereArgs: [id],
-      );
+    // 只删素材本身，相关的冥想记录保留
+    final result = await db.delete(
+      _mediaItemsTable,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
 
-      // 然后删除媒体项
-      final result = await txn.delete(
-        _mediaItemsTable,
-        where: 'id = ?',
-        whereArgs: [id],
-      );
-
-      if (result == 0) {
-        debugPrint('Warning: No rows deleted for media item ID: $id');
-      }
-    });
+    if (result == 0) {
+      debugPrint('Warning: No rows deleted for media item ID: $id');
+    }
   }
 
   // 批量更新媒体项的排序索引

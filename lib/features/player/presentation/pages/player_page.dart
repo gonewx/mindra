@@ -7,6 +7,7 @@ import '../widgets/player_controls.dart';
 import '../widgets/progress_bar.dart';
 import '../widgets/sound_effects_panel.dart';
 import '../../services/global_player_service.dart';
+import '../../services/media_unavailable_exception.dart';
 import '../../../../features/media/domain/entities/media_item.dart';
 import '../../../../features/media/presentation/bloc/media_bloc.dart';
 import '../../../../features/media/presentation/bloc/media_event.dart';
@@ -84,6 +85,9 @@ class _PlayerPageState extends State<PlayerPage> {
       }
 
       debugPrint('PlayerPage: Initialization completed successfully');
+    } on MediaUnavailableException catch (e) {
+      // 提示已由应用统一弹出，按播放键即可重试
+      debugPrint('PlayerPage: Media unavailable: $e');
     } catch (e) {
       debugPrint('PlayerPage: Error during initialization: $e');
       if (mounted) {
@@ -414,7 +418,11 @@ class _PlayerPageState extends State<PlayerPage> {
                 await _playerService.pause();
               } else {
                 debugPrint('Currently not playing - starting playback');
-                await _playerService.play();
+                try {
+                  await _playerService.play();
+                } on MediaUnavailableException catch (e) {
+                  debugPrint('Play failed, media unavailable: $e');
+                }
               }
             },
             onPrevious: () => _playerService.playPrevious(),

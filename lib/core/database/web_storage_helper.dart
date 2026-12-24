@@ -182,14 +182,7 @@ class WebStorageHelper {
   }
 
   static Future<void> deleteMediaItem(String id) async {
-    // 首先删除相关的冥想会话记录
-    final sessions = await getAllMeditationSessions();
-    final filteredSessions = sessions
-        .where((session) => session.mediaItemId != id)
-        .toList();
-    await _saveMeditationSessions(filteredSessions);
-
-    // 然后删除媒体项
+    // 只删素材本身，相关的冥想记录保留
     final items = await getMediaItems();
     items.removeWhere((item) => item.id == id);
     await _saveMediaItems(items);

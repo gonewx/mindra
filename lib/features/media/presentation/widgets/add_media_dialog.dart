@@ -9,6 +9,7 @@ import '../bloc/media_event.dart';
 import '../../../../core/constants/media_category.dart';
 import '../../../../core/audio/audio_player.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/storage/media_file_store.dart';
 
 class AddMediaDialog extends StatefulWidget {
   final MediaItem? editingMedia; // 如果不为null，则为编辑模式
@@ -51,6 +52,7 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
   String? _selectedFileName;
   Uint8List? _selectedFileBytes;
   bool _isLoadingDuration = false;
+  bool _isSourceMissing = false; // 编辑模式下，原文件已丢失
 
   List<MediaCategory> get _categories {
     return MediaCategoryExtension.defaultCategories;
@@ -93,7 +95,20 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
       _isFromFile = true;
       _selectedFilePath = media.filePath;
       _selectedFileName = media.filePath.split('/').last;
+      _checkSourceFile(media);
     }
+  }
+
+  /// 原文件丢失时，在编辑界面提供重新选择文件的入口
+  Future<void> _checkSourceFile(MediaItem media) async {
+    if (kIsWeb) return;
+    final path = await MediaFileStore.instance.locate(media.id, media.filePath);
+    if (path != null || !mounted) return;
+    setState(() {
+      _isSourceMissing = true;
+      _selectedFilePath = null;
+      _selectedFileName = null;
+    });
   }
 
   @override
@@ -340,8 +355,17 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
                     ],
                     const SizedBox(height: 20),
 
-                    // File/URL Input (隐藏在编辑模式下)
-                    if (!_isEditMode && _isFromFile) ...[
+                    // File/URL Input (编辑模式下隐藏，除非原文件已丢失)
+                    if (_isSourceMissing || (!_isEditMode && _isFromFile)) ...[
+                      if (_isSourceMissing) ...[
+                        Text(
+                          l10n.dialogFileMissingHint,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.error,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       OutlinedButton.icon(
                         onPressed: _pickFile,
                         icon: const Icon(Icons.folder_open),
@@ -947,7 +971,9 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
       if (file != null) {
         final webFileBytes = kIsWeb ? await file.readAsBytes() : null;
         setState(() {
-          _titleController.text = file.name.split('.').first;
+          if (!_isEditMode) {
+            _titleController.text = file.name.split('.').first;
+          }
           _selectedFileName = file.name;
           _isLoadingDuration = true;
 
@@ -1113,14 +1139,8 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
       }
     }
 
-    // Determine media type based on file extension or URL
-    MediaType mediaType = MediaType.audio;
     final filePath = _isFromFile ? _selectedFilePath! : _urlController.text;
-    final extension = filePath.split('.').last.toLowerCase();
-
-    if (['mp4', 'mov', 'avi', 'mkv', 'webm'].contains(extension)) {
-      mediaType = MediaType.video;
-    }
+    final mediaType = _mediaTypeOf(filePath);
 
     // Add media item using BLoC
     debugPrint(
@@ -1153,6 +1173,14 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
+  }
+
+  // Determine media type based on file extension or URL
+  static MediaType _mediaTypeOf(String path) {
+    final extension = path.split('.').last.toLowerCase();
+    return const ['mp4', 'mov', 'avi', 'mkv', 'webm'].contains(extension)
+        ? MediaType.video
+        : MediaType.audio;
   }
 
   void _updateMedia() {
@@ -1193,7 +1221,9 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
       }
     }
 
+    final replacement = _isSourceMissing ? _selectedFilePath : null;
     final updatedMedia = widget.editingMedia!.copyWith(
+      type: replacement == null ? null : _mediaTypeOf(replacement),
       title: _titleController.text,
       description: _descriptionController.text.isEmpty
           ? null
@@ -1206,7 +1236,9 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
     );
 
     // Update media item using BLoC
-    context.read<MediaBloc>().add(UpdateMediaItem(updatedMedia));
+    context.read<MediaBloc>().add(
+      UpdateMediaItem(updatedMedia, replacementFilePath: replacement),
+    );
 
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(

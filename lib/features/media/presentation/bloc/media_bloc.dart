@@ -5,6 +5,7 @@ import '../../domain/entities/media_item.dart';
 import '../../domain/usecases/media_usecases.dart';
 import '../../data/datasources/media_local_datasource.dart';
 import '../../../../core/database/database_helper.dart';
+import '../../../../core/storage/media_file_store.dart';
 import 'media_event.dart';
 import 'media_state.dart';
 
@@ -165,11 +166,16 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
         }
       }
 
+      var filePath = event.filePath.trim();
+      if (!kIsWeb) {
+        filePath = await MediaFileStore.instance.importFile(mediaId, filePath);
+      }
+
       final mediaItem = MediaItem(
         id: mediaId,
         title: event.title.trim(),
         description: event.description?.trim(),
-        filePath: event.filePath.trim(),
+        filePath: filePath,
         type: event.type,
         category: event.category,
         duration: event.duration,
@@ -177,7 +183,12 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
         sourceUrl: event.sourceUrl?.trim(),
       );
 
-      await _addMediaUseCase(mediaItem);
+      try {
+        await _addMediaUseCase(mediaItem);
+      } catch (_) {
+        if (!kIsWeb) await MediaFileStore.instance.deleteFor(mediaId);
+        rethrow;
+      }
       emit(MediaAdded());
 
       // Reload media items
@@ -207,7 +218,18 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
         throw ArgumentError('Media item title cannot be empty');
       }
 
-      await _updateMediaItemUseCase(event.mediaItem);
+      var mediaItem = event.mediaItem;
+      final replacement = event.replacementFilePath;
+      if (!kIsWeb && replacement != null) {
+        mediaItem = mediaItem.copyWith(
+          filePath: await MediaFileStore.instance.importFile(
+            mediaItem.id,
+            replacement,
+          ),
+        );
+      }
+
+      await _updateMediaItemUseCase(mediaItem);
       emit(MediaUpdated());
 
       // Reload current media items

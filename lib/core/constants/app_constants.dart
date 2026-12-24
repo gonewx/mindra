@@ -4,7 +4,7 @@ class AppConstants {
 
   // Database
   static const String databaseName = 'mindra.db';
-  static const int databaseVersion = 3;
+  static const int databaseVersion = 4;
 
   // Storage Keys
   static const String themeKey = 'theme_mode';

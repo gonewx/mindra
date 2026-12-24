@@ -58,10 +58,13 @@ class AddMediaItem extends MediaEvent {
 class UpdateMediaItem extends MediaEvent {
   final MediaItem mediaItem;
 
-  UpdateMediaItem(this.mediaItem);
+  /// 原文件丢失后重新选择的文件
+  final String? replacementFilePath;
+
+  UpdateMediaItem(this.mediaItem, {this.replacementFilePath});
 
   @override
-  List<Object?> get props => [mediaItem];
+  List<Object?> get props => [mediaItem, replacementFilePath];
 }
 
 class ToggleFavorite extends MediaEvent {

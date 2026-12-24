@@ -38,7 +38,9 @@ class MindraAudioHandler extends BaseAudioHandler
           MediaAction.pause,
           MediaAction.stop,
         },
-        androidCompactActionIndices: const [1, 2, 3], // 上一首、播放/暂停、下一首
+        // 收藏是自定义动作，audio_service 会把它单列，不计入下标，
+        // 所以上一首、播放/暂停、下一首对应 0、1、2；越界会在 Android 11-12L 上崩溃
+        androidCompactActionIndices: const [0, 1, 2],
         processingState: _processingState,
         playing: _isPlaying,
         updatePosition: _position,

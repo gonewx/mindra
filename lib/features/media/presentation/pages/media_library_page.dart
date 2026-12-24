@@ -948,7 +948,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(localizations.confirmDelete),
-        content: Text('确定要删除素材"${item.title}"吗？此操作无法撤销。'),
+        content: Text(localizations.deleteMediaConfirmMessage(item.title)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -1031,11 +1031,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
       AddMediaDialog.show(context)
           .then((_) {
             // Refresh media list after adding
-            if (mounted) {
-              context.read<MediaBloc>().add(
-                LoadMediaItemsByCategory(_selectedCategory),
-              );
-            }
+            if (mounted) _refreshMediaList();
           })
           .catchError((error) {
             // 处理对话框错误

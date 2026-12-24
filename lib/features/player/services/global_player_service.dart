@@ -13,6 +13,8 @@ import 'sound_effects_player.dart';
 import 'audio_focus_manager.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/database/web_storage_helper.dart';
+import '../../../core/storage/media_file_store.dart';
+import 'media_unavailable_exception.dart';
 import '../../../main.dart' show audioHandler;
 
 class GlobalPlayerService extends ChangeNotifier {
@@ -69,6 +71,18 @@ class GlobalPlayerService extends ChangeNotifier {
   // 内部切歌标记：用于抑制"被中断"误判
   bool _isInternalTrackSwitch = false;
 
+  // 当前素材的音频源是否已成功加载；_currentMedia 在加载前就会更新，不能代表已就绪
+  bool _isMediaReady = false;
+  Future<void>? _pendingLoad;
+  String? _pendingLoadMediaId;
+
+  final StreamController<MediaUnavailableException> _loadFailureController =
+      StreamController<MediaUnavailableException>.broadcast();
+
+  /// 素材加载失败通知，由应用统一提示用户
+  Stream<MediaUnavailableException> get loadFailures =>
+      _loadFailureController.stream;
+
   // 防止重复触发playNext的标记
   bool _isPlayNextInProgress = false;
 
@@ -103,7 +117,8 @@ class GlobalPlayerService extends ChangeNotifier {
 
   /// 检查是否已加载指定的媒体
   bool isMediaLoaded(String mediaId) {
-    return _currentMedia?.id == mediaId;
+    return _currentMedia?.id == mediaId &&
+        (_isMediaReady || _pendingLoadMediaId == mediaId);
   }
 
   /// 获取当前媒体的详细状态
@@ -683,7 +698,7 @@ class GlobalPlayerService extends ChangeNotifier {
         // 检查是否已经有playNext在执行，避免重复调用
         if (!_isPlayNextInProgress) {
           debugPrint('Track completion triggering playNext for RepeatMode.all');
-          playNext();
+          playNext(fromCompletion: true);
         } else {
           debugPrint(
             'Track completion detected playNext already in progress, skipping',
@@ -775,7 +790,7 @@ class GlobalPlayerService extends ChangeNotifier {
       await Future.delayed(const Duration(milliseconds: 200));
 
       // 重新加载音频文件
-      await _loadAudioFile(_currentMedia!.filePath);
+      await _loadAudioFile(_currentMedia!);
       debugPrint('Audio file reloaded successfully');
 
       // 等待加载完成
@@ -895,7 +910,12 @@ class GlobalPlayerService extends ChangeNotifier {
 
       if (lastPlayedMediaId != null && lastPlayedMediaId.isNotEmpty) {
         debugPrint('Restoring last played media: $lastPlayedMediaId');
-        await _loadMediaById(lastPlayedMediaId, autoPlay: false);
+        // 启动时静默恢复，用户按下播放时再提示加载失败
+        await _loadMediaById(
+          lastPlayedMediaId,
+          autoPlay: false,
+          notifyFailure: false,
+        );
         // 只在应用启动时恢复播放位置，播放过程中不恢复
         await _restoreLastPlayedPosition();
         debugPrint('Successfully restored last played media');
@@ -907,7 +927,11 @@ class GlobalPlayerService extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadMediaById(String mediaId, {bool autoPlay = false}) async {
+  Future<void> _loadMediaById(
+    String mediaId, {
+    bool autoPlay = false,
+    bool notifyFailure = true,
+  }) async {
     try {
       _mediaItems = await _mediaDataSource.getMediaItems();
       _currentIndex = _mediaItems.indexWhere((item) => item.id == mediaId);
@@ -930,7 +954,7 @@ class GlobalPlayerService extends ChangeNotifier {
         notifyListeners();
 
         // 只有在真正需要加载不同文件时才加载音频
-        await _loadAudioFile(media.filePath);
+        await _loadAudioFile(media, notifyFailure: notifyFailure);
         await _saveLastPlayedMedia();
 
         if (autoPlay) {
@@ -1039,6 +1063,7 @@ class GlobalPlayerService extends ChangeNotifier {
       switch (action) {
         case 'play':
           // 避免重复调用 audioHandler，直接调用本地播放器
+          await _ensureMediaReady();
           _wasUserInitiatedPause = false;
           await _audioPlayer.play();
           debugPrint('System play executed');
@@ -1118,7 +1143,7 @@ class GlobalPlayerService extends ChangeNotifier {
 
   Future<void> loadMedia(String mediaId, {bool autoPlay = true}) async {
     // 检查是否是相同的素材
-    final isSameMedia = _currentMedia?.id == mediaId;
+    final isSameMedia = isMediaLoaded(mediaId);
 
     if (isSameMedia) {
       debugPrint(
@@ -1184,7 +1209,42 @@ class GlobalPlayerService extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadAudioFile(String filePath) async {
+  /// 当前素材未加载成功时重新加载，失败会抛出 [MediaUnavailableException]。
+  Future<void> _ensureMediaReady() async {
+    final media = _currentMedia;
+    if (media == null || _isMediaReady) return;
+    // 用户可能刚重新选择了文件，取最新记录
+    final latest = await _mediaDataSource.getMediaItemById(media.id) ?? media;
+    if (_currentMedia?.id == media.id) _currentMedia = latest;
+    await _loadAudioFile(latest);
+  }
+
+  Future<void> _loadAudioFile(
+    MediaItem media, {
+    bool notifyFailure = true,
+  }) async {
+    final pending = _pendingLoad;
+    if (pending != null && _pendingLoadMediaId == media.id) return pending;
+
+    final load = _performLoad(media, notifyFailure: notifyFailure);
+    _pendingLoad = load;
+    _pendingLoadMediaId = media.id;
+    try {
+      await load;
+    } finally {
+      if (identical(_pendingLoad, load)) {
+        _pendingLoad = null;
+        _pendingLoadMediaId = null;
+      }
+    }
+  }
+
+  Future<void> _performLoad(
+    MediaItem media, {
+    required bool notifyFailure,
+  }) async {
+    final filePath = media.filePath;
+    _isMediaReady = false;
     try {
       // 先停止当前音频播放，确保播放状态正确重置
       try {
@@ -1203,20 +1263,15 @@ class GlobalPlayerService extends ChangeNotifier {
           filePath.startsWith('http://') || filePath.startsWith('https://');
 
       if (kIsWeb && filePath.startsWith('web://')) {
-        if (_currentMedia != null) {
-          final mimeType = _getMimeType(_currentMedia!.filePath);
-          final blobUrl = _mediaDataSource.createAudioBlobUrl(
-            _currentMedia!.id,
-            mimeType,
-          );
-
-          if (blobUrl != null) {
-            await _audioPlayer.setUrl(blobUrl);
-            debugPrint('Web audio loaded from blob URL successfully');
-          } else {
-            throw Exception('Failed to create blob URL for media');
-          }
+        final blobUrl = _mediaDataSource.createAudioBlobUrl(
+          media.id,
+          _getMimeType(filePath),
+        );
+        if (blobUrl == null) {
+          throw MediaUnavailableException(media, fileMissing: true);
         }
+        await _audioPlayer.setUrl(blobUrl);
+        debugPrint('Web audio loaded from blob URL successfully');
       } else if (isNetworkUrl) {
         // 对于网络音频，立即设置加载状态
         debugPrint('Loading network audio: $filePath');
@@ -1226,9 +1281,19 @@ class GlobalPlayerService extends ChangeNotifier {
         // 网络音频可能需要更长时间来获取完整信息
         // 让音频播放器的 durationStream 来处理时长更新
       } else {
-        await _audioPlayer.setFilePath(filePath);
-        debugPrint('Local audio file loaded: $filePath');
+        final localPath = await MediaFileStore.instance.locate(
+          media.id,
+          filePath,
+        );
+        if (localPath == null) {
+          throw MediaUnavailableException(media, fileMissing: true);
+        }
+        await _audioPlayer.setFilePath(localPath);
+        debugPrint('Local audio file loaded: $localPath');
       }
+
+      // 加载期间可能已切到别的素材
+      if (_currentMedia?.id == media.id) _isMediaReady = true;
 
       // 主动获取音频时长
       try {
@@ -1274,7 +1339,33 @@ class GlobalPlayerService extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('Error loading audio file: $e');
-      rethrow;
+      final failure = e is MediaUnavailableException
+          ? e
+          : MediaUnavailableException(media, cause: e);
+      if (_currentMedia?.id == media.id) {
+        await _audioPlayer.clearSource();
+        _isPlaying = false;
+        _playerState = MindraPlayerState.stopped;
+        _currentPosition = 0.0;
+        _totalDuration = media.duration.toDouble();
+        try {
+          audioHandler.updatePlaybackState(
+            isPlaying: false,
+            position: Duration.zero,
+            duration: Duration(seconds: media.duration),
+            processingState: _mapPlayerStateToAudioProcessingState(
+              _playerState,
+            ),
+          );
+        } catch (handlerError) {
+          debugPrint('Error syncing AudioHandler: $handlerError');
+        }
+        notifyListeners();
+      }
+      if (notifyFailure && !_loadFailureController.isClosed) {
+        _loadFailureController.add(failure);
+      }
+      throw failure;
     } finally {
       // 小延时后清除内部切歌标记，避免误判为外部中断
       Future.delayed(const Duration(milliseconds: 600), () {
@@ -1313,6 +1404,9 @@ class GlobalPlayerService extends ChangeNotifier {
       debugPrint('Audio player not initialized, cannot play');
       throw Exception('Audio player not initialized');
     }
+
+    // 加载失败时在这里抛出，不进入播放状态，也不会创建会话
+    await _ensureMediaReady();
 
     try {
       _wasUserInitiatedPause = false; // 重置用户暂停标记
@@ -1442,7 +1536,9 @@ class GlobalPlayerService extends ChangeNotifier {
     await _saveLastPlayedPosition();
   }
 
-  Future<void> playNext() async {
+  /// [fromCompletion] 表示上一首自然播完后的自动切歌，此时总是继续播放；
+  /// 用户手动切歌则保持原来的播放/暂停状态。
+  Future<void> playNext({bool fromCompletion = false}) async {
     // 防止重复调用：如果已经有playNext在执行，直接返回
     if (_isPlayNextInProgress) {
       debugPrint('playNext already in progress, skipping duplicate call');
@@ -1458,8 +1554,7 @@ class GlobalPlayerService extends ChangeNotifier {
     // 设置执行标记，防止重复调用
     _isPlayNextInProgress = true;
 
-    // 对于全部循环模式，总是自动播放下一首
-    final shouldAutoPlay = _repeatMode == RepeatMode.all ? true : _isPlaying;
+    final shouldAutoPlay = fromCompletion || _isPlaying;
     final oldIndex = _currentIndex;
 
     try {
@@ -1491,14 +1586,19 @@ class GlobalPlayerService extends ChangeNotifier {
 
       _isInternalTrackSwitch = true; // 标记内部切歌，抑制中断误判
       // 使用增强版会话管理器切换媒体，避免数据丢失
-      await _switchToMediaAtIndex(
-        _currentIndex,
-        shouldAutoPlay: shouldAutoPlay,
-      );
+      if (!await _switchSkippingUnavailable(1, shouldAutoPlay)) return;
       debugPrint('Successfully switched to next track at index $_currentIndex');
 
       // 额外保险：800ms 后校验是否真的在播放，否则强制重启
+      // 仅限本来就该播放、仍是同一首、且用户没有暂停的情况
+      final expectedMediaId = _currentMedia?.id;
+      bool shouldBePlaying() =>
+          shouldAutoPlay &&
+          _isMediaReady &&
+          !_wasUserInitiatedPause &&
+          _currentMedia?.id == expectedMediaId;
       Future.delayed(const Duration(milliseconds: 800), () async {
+        if (!shouldBePlaying()) return;
         final posDur = await _audioPlayer.getCurrentPosition();
         final before =
             posDur?.inMilliseconds ?? (_currentPosition * 1000).toInt();
@@ -1507,7 +1607,7 @@ class GlobalPlayerService extends ChangeNotifier {
         final after =
             posDur2?.inMilliseconds ?? (_currentPosition * 1000).toInt();
         final progressed = (after - before) > 300; // >0.3s 认为在推进
-        if (!progressed) {
+        if (!progressed && shouldBePlaying()) {
           try {
             debugPrint('🔧 Auto-fix: no progress detected, forcing restart');
             await _audioPlayer.seek(Duration.zero);
@@ -1598,7 +1698,26 @@ class GlobalPlayerService extends ChangeNotifier {
     }
 
     // 使用增强版会话管理器切换媒体，避免数据丢失
-    await _switchToMediaAtIndex(_currentIndex, shouldAutoPlay: wasPlaying);
+    await _switchSkippingUnavailable(-1, wasPlaying);
+  }
+
+  /// 切到 [_currentIndex]，遇到无法加载的素材就沿 [step] 方向继续找。
+  /// 每首最多试一次，全部失败时返回 false。
+  Future<bool> _switchSkippingUnavailable(int step, bool shouldAutoPlay) async {
+    final count = _currentPlaylist.length;
+    for (var attempt = 0; attempt < count; attempt++) {
+      if (attempt > 0) _currentIndex = (_currentIndex + step) % count;
+      try {
+        await _switchToMediaAtIndex(
+          _currentIndex,
+          shouldAutoPlay: shouldAutoPlay,
+        );
+        return true;
+      } on MediaUnavailableException catch (e) {
+        debugPrint('Skipping unavailable media: $e');
+      }
+    }
+    return false;
   }
 
   /// 使用增强版会话管理器切换到指定索引的媒体
@@ -1646,7 +1765,7 @@ class GlobalPlayerService extends ChangeNotifier {
       notifyListeners();
 
       // 加载音频文件
-      await _loadAudioFile(media.filePath);
+      await _loadAudioFile(media);
       await _saveLastPlayedMedia();
 
       // 使用增强版会话管理器切换
@@ -1662,6 +1781,7 @@ class GlobalPlayerService extends ChangeNotifier {
 
       if (shouldAutoPlay) {
         debugPrint('Auto-playing after enhanced media switch');
+        _wasUserInitiatedPause = false;
         await _audioPlayer.play();
         debugPrint('Enhanced auto-play command sent');
 
@@ -1717,6 +1837,8 @@ class GlobalPlayerService extends ChangeNotifier {
         _playerState = MindraPlayerState.stopped;
         notifyListeners();
       }
+    } on MediaUnavailableException {
+      rethrow; // 重试同一个文件没有意义，由调用方跳过
     } catch (e) {
       debugPrint(
         'Error switching to media at index $index with enhanced session: $e',
@@ -1756,7 +1878,7 @@ class GlobalPlayerService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _loadAudioFile(media.filePath);
+      await _loadAudioFile(media);
       await _saveLastPlayedMedia();
 
       if (shouldAutoPlay) {
@@ -2317,7 +2439,7 @@ class GlobalPlayerService extends ChangeNotifier {
               _backgroundLastMediaId = currentMediaId; // 记录当前处理的媒体
               debugPrint('⏭️ Background watchdog advancing to next track');
               try {
-                await playNext();
+                await playNext(fromCompletion: true);
                 debugPrint(
                   '⏭️ Background watchdog playNext completed successfully',
                 );
@@ -2408,6 +2530,7 @@ class GlobalPlayerService extends ChangeNotifier {
     }
 
     _sleepTimer?.cancel();
+    _loadFailureController.close();
     await _playingSubscription?.cancel();
     await _positionSubscription?.cancel();
     await _durationSubscription?.cancel();

@@ -20,6 +20,8 @@ import 'core/localization/app_localizations.dart';
 import 'core/services/app_data_validator.dart';
 import 'features/player/services/global_player_service.dart';
 import 'features/player/services/audio_handler.dart';
+import 'features/player/services/media_unavailable_exception.dart';
+import 'features/media/data/datasources/media_local_datasource.dart';
 
 import 'core/services/app_lifecycle_manager.dart';
 
@@ -75,6 +77,8 @@ class MindraApp extends StatefulWidget {
 class _MindraAppState extends State<MindraApp> with WidgetsBindingObserver {
   late ThemeProvider _themeProvider;
   AppLifecycleManager? _lifecycleManager;
+  final _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
+  StreamSubscription<MediaUnavailableException>? _loadFailureSubscription;
 
   @override
   void initState() {
@@ -93,6 +97,7 @@ class _MindraAppState extends State<MindraApp> with WidgetsBindingObserver {
   void dispose() {
     // 先处理生命周期管理器
     _lifecycleManager?.dispose();
+    _loadFailureSubscription?.cancel();
 
     // 移除应用生命周期监听
     WidgetsBinding.instance.removeObserver(this);
@@ -334,6 +339,8 @@ class _MindraAppState extends State<MindraApp> with WidgetsBindingObserver {
 
         debugPrint('Database services initialized successfully');
 
+        await _migrateLegacyMediaFiles();
+
         // 启动简化的连接监控（仅Android平台）
         if (Platform.isAndroid) {
           DatabaseConnectionManager.startConnectionMonitoring();
@@ -364,6 +371,37 @@ class _MindraAppState extends State<MindraApp> with WidgetsBindingObserver {
         await Future.delayed(retryDelay * attempt);
       }
     }
+  }
+
+  /// 旧版本的素材文件还在缓存里，移到应用目录，失败不影响启动
+  Future<void> _migrateLegacyMediaFiles() async {
+    try {
+      await getIt<MediaLocalDataSource>().migrateLegacyFiles();
+    } catch (e) {
+      debugPrint('Legacy media file migration failed: $e');
+    }
+  }
+
+  /// 素材加载失败时统一提示，无论用户当前在哪个页面
+  void _showMediaLoadFailure(MediaUnavailableException failure) {
+    final messenger = _scaffoldMessengerKey.currentState;
+    if (messenger == null) return;
+    final l10n = AppLocalizations.of(messenger.context);
+    if (l10n == null) return;
+    final title = failure.media.title;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            failure.fileMissing
+                ? l10n.mediaFileMissing(title)
+                : l10n.mediaLoadFailed(title),
+          ),
+          duration: const Duration(seconds: 5),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   /// Android平台数据库初始化
@@ -563,6 +601,9 @@ class _MindraAppState extends State<MindraApp> with WidgetsBindingObserver {
     try {
       debugPrint('Starting audio services initialization...');
       final globalPlayerService = getIt<GlobalPlayerService>();
+      _loadFailureSubscription = globalPlayerService.loadFailures.listen(
+        _showMediaLoadFailure,
+      );
 
       // 预热音频服务 - 在后台开始初始化但不等待完成
       // 这样可以减少用户首次打开播放器时的等待时间
@@ -604,6 +645,7 @@ class _MindraAppState extends State<MindraApp> with WidgetsBindingObserver {
         builder: (context, theme, child) {
           return MaterialApp.router(
             title: 'Mindra',
+            scaffoldMessengerKey: _scaffoldMessengerKey,
             debugShowCheckedModeBanner: false,
 
             // Theme

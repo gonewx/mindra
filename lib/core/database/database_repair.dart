@@ -35,11 +35,6 @@ class DatabaseRepair {
       final isEnabled = foreignKeyStatus.first['foreign_keys'] == 1;
       debugPrint('外键约束状态: ${isEnabled ? "开启" : "关闭"}');
 
-      if (isEnabled) {
-        debugPrint('建议：外键约束可能导致会话保存失败');
-        debugPrint('解决方案：会话管理器会自动创建缺失的MediaItem记录');
-      }
-
       debugPrint('=== 数据库修复完成 ===');
 
       // 验证修复结果

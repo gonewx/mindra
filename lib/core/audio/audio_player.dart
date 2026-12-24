@@ -33,6 +33,7 @@ class MindraAudioPlayer {
   MindraPlayerState _currentState = MindraPlayerState.stopped;
   double _bufferProgress = 0.0;
   bool _isNetworkSource = false;
+  bool _hasSource = false;
 
   MindraAudioPlayer() {
     try {
@@ -215,11 +216,13 @@ class MindraAudioPlayer {
 
     debugPrint('Setting file path: $filePath');
     _isNetworkSource = false;
+    _hasSource = false;
     _currentState = MindraPlayerState.loading;
     _playerStateController.add(MindraPlayerState.loading);
 
     try {
       await _audioPlayer!.setSourceDeviceFile(filePath);
+      _hasSource = true;
       debugPrint('File loaded successfully');
 
       // 文件加载完成，重置为停止状态
@@ -237,11 +240,13 @@ class MindraAudioPlayer {
 
     debugPrint('Setting URL: $url');
     _isNetworkSource = true;
+    _hasSource = false;
     _currentState = MindraPlayerState.loading;
     _playerStateController.add(MindraPlayerState.loading);
 
     try {
       await _audioPlayer!.setSourceUrl(url);
+      _hasSource = true;
       debugPrint('URL loaded successfully');
 
       // URL加载完成，重置为停止状态
@@ -260,6 +265,19 @@ class MindraAudioPlayer {
         throw Exception('网络音频播放失败，请检查网络连接或尝试下载到本地播放');
       }
       rethrow;
+    }
+  }
+
+  /// 加载失败后彻底释放底层音频源。
+  ///
+  /// 底层在新源失败后仍记着旧源，不释放的话会继续播放上一首，
+  /// 或在重新设置旧源时误报已就绪。
+  Future<void> clearSource() async {
+    _hasSource = false;
+    try {
+      await _audioPlayer?.release();
+    } catch (e) {
+      debugPrint('Error releasing audio source: $e');
     }
   }
 
@@ -286,6 +304,11 @@ class MindraAudioPlayer {
       debugPrint('Cannot play: Audio player not initialized');
       _currentState = MindraPlayerState.error;
       _playerStateController.add(MindraPlayerState.error);
+      return;
+    }
+
+    if (!_hasSource) {
+      debugPrint('Cannot play: no audio source loaded');
       return;
     }
 

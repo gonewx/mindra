@@ -26,7 +26,17 @@ class AppLocalizations {
       'delete': 'Delete',
       'selected_count': '{selected} of {total} selected',
       'delete_confirm_message':
-          'Are you sure you want to delete {count} item(s)? This action cannot be undone.',
+          'Are you sure you want to delete {count} item(s)? This action cannot be undone. Your meditation records will be kept.',
+      'delete_media_confirm_message':
+          'Are you sure you want to delete "{title}"? This action cannot be undone. Your meditation records will be kept.',
+      'recent_sessions_media_deleted':
+          'This material has been deleted. The meditation record is kept.',
+      'media_file_missing':
+          'The file for "{title}" is missing. Edit it in the media library to choose the file again.',
+      'media_load_failed':
+          'Could not play "{title}". Check the file or your network connection and try again.',
+      'dialog_file_missing_hint':
+          'The original file is missing. Choose the file again to restore playback.',
       'delete_success_message': 'Successfully deleted {count} item(s)',
       'about': 'About',
       'about_app': 'About App',
@@ -417,7 +427,12 @@ class AppLocalizations {
       'confirm_delete': '确认删除',
       'delete': '删除',
       'selected_count': '已选择 {selected}/{total} 项',
-      'delete_confirm_message': '确定要删除 {count} 个项目吗？此操作无法撤销。',
+      'delete_confirm_message': '确定要删除 {count} 个项目吗？此操作无法撤销，已有的冥想记录会保留。',
+      'delete_media_confirm_message': '确定要删除素材"{title}"吗？此操作无法撤销，已有的冥想记录会保留。',
+      'recent_sessions_media_deleted': '该素材已删除，冥想记录仍然保留',
+      'media_file_missing': '找不到"{title}"的文件，请在素材库中编辑该素材并重新选择文件',
+      'media_load_failed': '无法播放"{title}"，请检查文件或网络后重试',
+      'dialog_file_missing_hint': '原文件已丢失，重新选择文件后即可继续播放。',
       'delete_success_message': '成功删除了 {count} 个项目',
       'about': '关于',
       'about_app': '关于应用',
@@ -1341,6 +1356,19 @@ class AppLocalizations {
         .replaceAll('{selected}', selected.toString())
         .replaceAll('{total}', total.toString());
   }
+
+  String get recentSessionsMediaDeleted =>
+      getString('recent_sessions_media_deleted');
+  String get dialogFileMissingHint => getString('dialog_file_missing_hint');
+
+  String deleteMediaConfirmMessage(String title) =>
+      getString('delete_media_confirm_message').replaceAll('{title}', title);
+
+  String mediaFileMissing(String title) =>
+      getString('media_file_missing').replaceAll('{title}', title);
+
+  String mediaLoadFailed(String title) =>
+      getString('media_load_failed').replaceAll('{title}', title);
 
   String deleteConfirmMessage(int count) {
     final template = getString('delete_confirm_message');

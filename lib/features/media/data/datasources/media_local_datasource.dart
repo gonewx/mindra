@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../../domain/entities/media_item.dart';
 import '../../../../core/database/database_helper.dart';
+import '../../../../core/storage/media_file_store.dart';
 import '../../domain/services/media_library_settings_service.dart';
 
 // Conditional import for web storage
@@ -129,6 +130,41 @@ class MediaLocalDataSource {
         await DatabaseHelper.deleteMediaItem(id);
       }
     }, 'deleteMediaItem');
+
+    if (!kIsWeb) {
+      try {
+        await MediaFileStore.instance.deleteFor(id);
+      } catch (e) {
+        // 记录已删除，残留文件只占空间，不影响用户操作
+        debugPrint('Failed to delete media file for $id: $e');
+      }
+    }
+  }
+
+  /// 把旧版本留在缓存里的素材文件移到应用目录，并更新库里的路径。
+  /// 单个文件失败时保留原记录，下次启动再试。
+  Future<void> migrateLegacyFiles() async {
+    final store = MediaFileStore.instance;
+    if (kIsWeb || !store.managesImports) return;
+
+    final pending = (await getMediaItems())
+        .where((item) => MediaFileStore.isPlainLocalPath(item.filePath))
+        .toList();
+    while (pending.isNotEmpty) {
+      final item = pending.removeLast();
+      try {
+        final newPath = await store.adoptLegacyFile(
+          item.id,
+          item.filePath,
+          keepSource: pending.any((other) => other.filePath == item.filePath),
+        );
+        if (newPath != null) {
+          await DatabaseHelper.updateMediaItem(item.id, {'file_path': newPath});
+        }
+      } catch (e) {
+        debugPrint('Failed to migrate media file for ${item.id}: $e');
+      }
+    }
   }
 
   Future<void> toggleFavorite(String id, bool isFavorite) async {

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 及以上。云备份排除素材文件（25MB 上限）；换机传输没有该限制，保持默认全部传输 -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="media/"/>
+    </cloud-backup>
+</data-extraction-rules>
