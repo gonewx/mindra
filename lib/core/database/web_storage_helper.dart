@@ -213,6 +213,18 @@ class WebStorageHelper {
     return prefs[key];
   }
 
+  static Future<Map<String, String>> getPreferencesByPrefix(
+    String prefix,
+  ) async {
+    final prefsJson = _localStorage[_preferencesKey];
+    if (prefsJson == null) return {};
+    final prefs = json.decode(prefsJson) as Map<String, dynamic>;
+    return {
+      for (final entry in prefs.entries)
+        if (entry.key.startsWith(prefix)) entry.key: entry.value as String,
+    };
+  }
+
   static Future<void> clearAllData() async {
     _localStorage.remove(_mediaItemsKey);
     _localStorage.remove(_sessionsKey);

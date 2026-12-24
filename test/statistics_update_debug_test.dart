@@ -7,6 +7,7 @@ import 'package:mindra/features/meditation/data/services/meditation_statistics_s
 import 'package:mindra/features/meditation/domain/entities/meditation_session.dart';
 import 'package:mindra/features/media/domain/entities/media_item.dart';
 import 'package:mindra/core/constants/media_category.dart';
+import 'helpers/listen_until.dart';
 
 void main() {
   group('统计数据更新诊断测试', () {
@@ -58,7 +59,7 @@ void main() {
       // 4. 模拟播放进度更新
       debugPrint('3. 模拟播放进度更新...');
       for (int i = 30; i <= 300; i += 30) {
-        MeditationSessionManager.updateSessionProgress(i);
+        listenUntil(i);
         await Future.delayed(Duration(milliseconds: 100));
       }
       debugPrint('✓ 播放进度更新完成');

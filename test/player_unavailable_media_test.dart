@@ -1,8 +1,5 @@
-import 'dart:async';
 import 'dart:io';
 
-// ignore: depend_on_referenced_packages
-import 'package:audioplayers_platform_interface/audioplayers_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mindra/core/constants/media_category.dart';
 import 'package:mindra/core/database/database_helper.dart';
@@ -16,70 +13,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-/// 记录调用的假音频平台：能设置源就报告已就绪，播放位置不推进。
-class FakeAudioPlatform extends AudioplayersPlatformInterface {
-  final events = <String, StreamController<AudioEvent>>{};
-  final sources = <String>[];
-  final resumed = <String>[];
-  final _source = <String, String>{};
-
-  @override
-  Future<void> create(String playerId) async {
-    events[playerId] ??= StreamController<AudioEvent>.broadcast();
-  }
-
-  @override
-  Stream<AudioEvent> getEventStream(String playerId) =>
-      (events[playerId] ??= StreamController<AudioEvent>.broadcast()).stream;
-
-  @override
-  Future<void> setSourceUrl(
-    String playerId,
-    String url, {
-    bool? isLocal,
-    String? mimeType,
-  }) async {
-    _source[playerId] = url;
-    sources.add(url);
-    scheduleMicrotask(
-      () => events[playerId]!.add(
-        const AudioEvent(eventType: AudioEventType.prepared, isPrepared: true),
-      ),
-    );
-  }
-
-  @override
-  Future<void> resume(String playerId) async =>
-      resumed.add(_source[playerId] ?? '<none>');
-
-  @override
-  Future<void> seek(String playerId, Duration position) async =>
-      scheduleMicrotask(
-        () => events[playerId]!.add(
-          const AudioEvent(eventType: AudioEventType.seekComplete),
-        ),
-      );
-
-  @override
-  Future<void> release(String playerId) async => _source.remove(playerId);
-
-  @override
-  Future<int?> getDuration(String playerId) async => 60000;
-
-  @override
-  Future<int?> getCurrentPosition(String playerId) async => 0;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
-}
-
-class FakeGlobalAudioPlatform implements GlobalAudioplayersPlatformInterface {
-  @override
-  Stream<GlobalAudioEvent> getGlobalEventStream() => const Stream.empty();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
-}
+import 'helpers/fake_audio_platform.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -118,8 +52,7 @@ void main() {
     root = Directory.systemTemp.createTempSync('mindra_player_');
     await databaseFactoryFfi.setDatabasesPath(root.path);
 
-    AudioplayersPlatformInterface.instance = platform = FakeAudioPlatform();
-    GlobalAudioplayersPlatformInterface.instance = FakeGlobalAudioPlatform();
+    platform = FakeAudioPlatform.install();
     service = GlobalPlayerService();
     failures = [];
     service.loadFailures.listen(failures.add);

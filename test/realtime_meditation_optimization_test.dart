@@ -7,6 +7,7 @@ import 'package:mindra/features/meditation/domain/entities/meditation_session.da
 import 'package:mindra/features/media/domain/entities/media_item.dart';
 import 'package:mindra/core/constants/media_category.dart';
 import 'package:mindra/core/services/app_lifecycle_manager.dart';
+import 'helpers/listen_until.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -58,8 +59,8 @@ void main() {
         expect(realTimeUpdates.first['actualDuration'], equals(0));
 
         // 模拟播放进度更新
-        MeditationSessionManager.updateSessionProgress(30); // 30秒
-        // updateSessionProgress 只更新状态不发通知——真实播放器里由定时器
+        listenUntil(30); // 30秒
+        // addListenedTime 只更新状态不发通知——真实播放器里由定时器
         // 调 triggerRealTimeUpdate()，这里手动触发模拟同样的行为
         MeditationSessionManager.triggerRealTimeUpdate();
         await Future.delayed(const Duration(milliseconds: 50));
@@ -78,7 +79,7 @@ void main() {
         expect(pausedUpdate['isPlaying'], isFalse);
 
         // 暂停期间的进度更新不应该影响实际时长
-        MeditationSessionManager.updateSessionProgress(60);
+        listenUntil(60);
         await Future.delayed(const Duration(milliseconds: 50));
         expect(
           MeditationSessionManager.currentSessionDuration,
@@ -90,7 +91,7 @@ void main() {
         await Future.delayed(const Duration(milliseconds: 50));
 
         // 继续播放
-        MeditationSessionManager.updateSessionProgress(90); // 90秒
+        listenUntil(90); // 90秒
         MeditationSessionManager.triggerRealTimeUpdate();
         await Future.delayed(const Duration(milliseconds: 50));
 
@@ -129,7 +130,7 @@ void main() {
       expect(MeditationSessionManager.hasActiveSession, isTrue);
 
       // 模拟播放一段时间
-      MeditationSessionManager.updateSessionProgress(120); // 2分钟
+      listenUntil(120); // 2分钟
 
       // 测试强制保存功能
       await MeditationSessionManager.forceSaveCurrentState();
@@ -200,7 +201,7 @@ void main() {
 
         // 模拟播放进度
         for (int i = 1; i <= 5; i++) {
-          MeditationSessionManager.updateSessionProgress(i * 60); // 每分钟更新
+          listenUntil(i * 60); // 每分钟更新
           await Future.delayed(const Duration(milliseconds: 20));
         }
 
@@ -224,7 +225,7 @@ void main() {
           sessionType: SessionType.sleep,
         );
 
-        MeditationSessionManager.updateSessionProgress(180); // 3分钟
+        listenUntil(180); // 3分钟
 
         // 中途停止
         await MeditationSessionManager.stopSession();
@@ -296,7 +297,7 @@ void main() {
       expect(sessionInfo['startTime'], isNotNull);
 
       // 播放一段时间
-      MeditationSessionManager.updateSessionProgress(240); // 4分钟
+      listenUntil(240); // 4分钟
 
       final updatedInfo = MeditationSessionManager.getCurrentSessionInfo();
       expect(updatedInfo!['actualDuration'], equals(240));
@@ -321,7 +322,7 @@ void main() {
 
     test('边界条件和错误处理验证', () async {
       // 测试无活跃会话时的操作
-      MeditationSessionManager.updateSessionProgress(100);
+      listenUntil(100);
       expect(MeditationSessionManager.currentSessionDuration, equals(0));
 
       // 测试重复暂停

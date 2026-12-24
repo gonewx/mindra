@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mindra/features/meditation/data/services/meditation_session_manager.dart';
 import 'package:mindra/features/meditation/domain/entities/meditation_session.dart';
 
+import 'helpers/listen_until.dart';
+
 void main() {
   group('冥想时长统计优化测试', () {
     setUp(() {
@@ -19,7 +21,7 @@ void main() {
       // 测试进度更新逻辑（不涉及数据库）
       // 模拟播放进度更新
       for (int i = 10; i <= 50; i += 10) {
-        MeditationSessionManager.updateSessionProgress(i);
+        listenUntil(i);
         // 验证基本的进度跟踪逻辑
       }
 

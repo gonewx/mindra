@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart' as audio_service;
 import '../../../core/audio/audio_player.dart';
 import '../../../features/media/domain/entities/media_item.dart';
 import '../../../features/meditation/data/services/meditation_session_manager.dart';
+import '../../../features/meditation/domain/services/listening_clock.dart';
 import '../../media/data/datasources/media_local_datasource.dart';
 import '../../media/domain/usecases/media_usecases.dart';
 import '../../../core/di/injection_container.dart';
@@ -88,7 +89,8 @@ class GlobalPlayerService extends ChangeNotifier {
 
   // 播放时长统计定时器 - 优化为5秒间隔
   Timer? _playTimeTrackingTimer;
-  static const int _playTimeTrackingIntervalSeconds = 5; // 5秒统计间隔，确保准确性
+  final ListeningClock _listeningClock = ListeningClock();
+  static const int _playTimeTrackingIntervalSeconds = 5;
 
   // 添加保存上次播放媒体的常量
   static const String _lastPlayedMediaIdKey = 'last_played_media_id';
@@ -388,6 +390,9 @@ class GlobalPlayerService extends ChangeNotifier {
         notifyListeners();
       }
 
+      // 上一首播完也会被标记为中断，只要又有声音了就不再算
+      if (isPlaying) _audioInterruptedWhileInBackground = false;
+
       _handlePlayingStateChange(isPlaying);
     });
 
@@ -510,23 +515,9 @@ class GlobalPlayerService extends ChangeNotifier {
     }
 
     if (isPlaying) {
-      // 使用统一的会话管理器
-      if (!MeditationSessionManager.hasActiveSession && _currentMedia != null) {
-        _startMeditationSession();
-      } else if (MeditationSessionManager.hasActiveSession) {
-        MeditationSessionManager.resumeSession();
-      }
-
-      // 启动播放时长统计定时器
-      _startPlayTimeTracking();
+      _beginListening();
     } else {
-      // 使用统一的会话管理器
-      if (MeditationSessionManager.hasActiveSession) {
-        MeditationSessionManager.pauseSession();
-      }
-
-      // 停止播放时长统计定时器
-      _stopPlayTimeTracking();
+      _pauseListening();
     }
   }
 
@@ -577,6 +568,7 @@ class GlobalPlayerService extends ChangeNotifier {
       // 立即更新状态
       _isPlaying = false;
       _playerState = MindraPlayerState.paused;
+      _pauseListening();
 
       // 立即通知UI更新
       notifyListeners();
@@ -599,17 +591,7 @@ class GlobalPlayerService extends ChangeNotifier {
         _isPlaying = false;
         _playerState = MindraPlayerState.completed;
 
-        // 播放完成时，强制更新会话进度为完整的音频时长
-        // 这解决了播放器可能没有发送最后位置更新导致统计不准确的问题
-        if (_totalDuration > 0) {
-          final completeDuration = _totalDuration.toInt();
-          debugPrint(
-            'Updating session progress to full duration: ${completeDuration}s on completion',
-          );
-          // 播放完成时强制更新到完整时长（保留此逻辑）
-          MeditationSessionManager.updateSessionProgress(completeDuration);
-          MeditationSessionManager.updateSessionProgress(completeDuration);
-        }
+        _stopListeningClock();
 
         // 检查是否需要循环播放
         if (_repeatMode == RepeatMode.one) {
@@ -635,12 +617,6 @@ class GlobalPlayerService extends ChangeNotifier {
         // 通知音频焦点管理器音频开始播放
         AudioFocusManager().notifyMainAudioStarted();
 
-        if (MeditationSessionManager.hasActiveSession) {
-          MeditationSessionManager.resumeSession();
-        }
-        if (MeditationSessionManager.hasActiveSession) {
-          MeditationSessionManager.resumeSession();
-        }
         notifyListeners();
         break;
       case MindraPlayerState.paused:
@@ -652,12 +628,6 @@ class GlobalPlayerService extends ChangeNotifier {
           AudioFocusManager().notifyMainAudioStopped();
         }
 
-        if (MeditationSessionManager.hasActiveSession) {
-          MeditationSessionManager.pauseSession();
-        }
-        if (MeditationSessionManager.hasActiveSession) {
-          MeditationSessionManager.pauseSession();
-        }
         notifyListeners();
         break;
       case MindraPlayerState.stopped:
@@ -668,12 +638,6 @@ class GlobalPlayerService extends ChangeNotifier {
         // 通知音频焦点管理器音频停止
         AudioFocusManager().notifyMainAudioStopped();
 
-        if (MeditationSessionManager.hasActiveSession) {
-          MeditationSessionManager.pauseSession();
-        }
-        if (MeditationSessionManager.hasActiveSession) {
-          MeditationSessionManager.pauseSession();
-        }
         notifyListeners();
         break;
       case MindraPlayerState.loading:
@@ -846,31 +810,11 @@ class GlobalPlayerService extends ChangeNotifier {
         soundEffects = [];
       }
 
-      // 优先使用增强版会话管理器
-      try {
-        await MeditationSessionManager.startSession(
-          mediaItem: _currentMedia!,
-          sessionType: sessionType,
-          soundEffects: soundEffects,
-        );
-        debugPrint(
-          'Started enhanced meditation session for: ${_currentMedia!.title}',
-        );
-      } catch (e) {
-        debugPrint(
-          'Enhanced session manager failed, falling back to traditional: $e',
-        );
-
-        // 回退到传统会话管理器
-        await MeditationSessionManager.startSession(
-          mediaItem: _currentMedia!,
-          sessionType: sessionType,
-          soundEffects: soundEffects,
-        );
-        debugPrint(
-          'Started traditional meditation session for: ${_currentMedia!.title}',
-        );
-      }
+      await MeditationSessionManager.startSession(
+        mediaItem: _currentMedia!,
+        sessionType: sessionType,
+        soundEffects: soundEffects,
+      );
     } catch (e) {
       debugPrint('Error starting meditation session: $e');
     }
@@ -878,17 +822,8 @@ class GlobalPlayerService extends ChangeNotifier {
 
   Future<void> _completeMeditationSession() async {
     try {
-      // 优先完成增强版会话管理器的会话
-      if (MeditationSessionManager.hasActiveSession) {
-        await MeditationSessionManager.completeSession();
-        debugPrint('Completed enhanced meditation session');
-      }
-
-      // 如果还有传统管理器的会话，也完成它
-      if (MeditationSessionManager.hasActiveSession) {
-        await MeditationSessionManager.completeSession();
-        debugPrint('Completed traditional meditation session');
-      }
+      _stopListeningClock();
+      await MeditationSessionManager.completeSession();
     } catch (e) {
       debugPrint('Error completing meditation session: $e');
     }
@@ -939,6 +874,7 @@ class GlobalPlayerService extends ChangeNotifier {
       if (_currentIndex >= 0) {
         final media = _mediaItems[_currentIndex];
 
+        if (_currentMedia?.id != media.id) await _endListening();
         _currentMedia = media;
         _isFavorited = media.isFavorite;
 
@@ -1083,12 +1019,7 @@ class GlobalPlayerService extends ChangeNotifier {
           await _pauseSoundEffects();
           AudioFocusManager().notifyMainAudioStopped();
           // 停止所有活跃的会话
-          if (MeditationSessionManager.hasActiveSession) {
-            await MeditationSessionManager.stopSession();
-          }
-          if (MeditationSessionManager.hasActiveSession) {
-            await MeditationSessionManager.stopSession();
-          }
+          await _endListening();
           debugPrint('System stop executed');
           break;
         case 'skipToNext':
@@ -1165,44 +1096,6 @@ class GlobalPlayerService extends ChangeNotifier {
 
     // 先加载媒体信息，准备切换
     await _loadMediaById(mediaId, autoPlay: false);
-
-    // 使用增强版会话管理器智能切换媒体
-    // 这将保存当前进度并继续累计到当天的统计中
-    if (_currentMedia != null) {
-      try {
-        final sessionType = MeditationSessionManager.getSessionTypeFromCategory(
-          _currentMedia!.category.name,
-        );
-
-        List<String> soundEffects = [];
-        try {
-          soundEffects = _soundEffectsPlayer.currentVolumes.entries
-              .where((entry) => entry.value > 0.0)
-              .map((entry) => entry.key)
-              .toList();
-        } catch (e) {
-          debugPrint('Error getting active sound effects: $e');
-          soundEffects = [];
-        }
-
-        // 使用智能切换媒体功能
-        await MeditationSessionManager.switchToMedia(
-          newMediaItem: _currentMedia!,
-          sessionType: sessionType,
-          soundEffects: soundEffects,
-        );
-
-        debugPrint(
-          'Successfully switched to new media with enhanced session manager',
-        );
-      } catch (e) {
-        debugPrint('Error switching media with enhanced session manager: $e');
-        // 回退到传统方式
-        if (MeditationSessionManager.hasActiveSession) {
-          await MeditationSessionManager.stopSession();
-        }
-      }
-    }
 
     if (autoPlay) {
       await play();
@@ -1464,9 +1357,8 @@ class GlobalPlayerService extends ChangeNotifier {
       await _saveLastPlayedPosition();
       await _pauseSoundEffects();
 
-      // 暂停时停止统计定时器并即时保存进度
-      _stopPlayTimeTracking();
-      _saveCurrentProgressImmediately();
+      // 停止计时并保存进度
+      _pauseListening();
 
       // 通知音频焦点管理器音频停止
       AudioFocusManager().notifyMainAudioStopped();
@@ -1494,20 +1386,11 @@ class GlobalPlayerService extends ChangeNotifier {
     await _saveLastPlayedPosition();
     await _pauseSoundEffects();
 
-    // 停止时停止统计定时器并即时保存进度
-    _stopPlayTimeTracking();
-    _saveCurrentProgressImmediately();
-
     // 通知音频焦点管理器音频停止
     AudioFocusManager().notifyMainAudioStopped();
 
     // 停止所有活跃的会话
-    if (MeditationSessionManager.hasActiveSession) {
-      await MeditationSessionManager.stopSession();
-    }
-    if (MeditationSessionManager.hasActiveSession) {
-      await MeditationSessionManager.stopSession();
-    }
+    await _endListening();
   }
 
   Future<void> _restoreSoundEffects() async {
@@ -1531,7 +1414,9 @@ class GlobalPlayerService extends ChangeNotifier {
   }
 
   Future<void> seek(Duration position) async {
+    await _sampleListening(); // 先结算拖动之前听的时间
     await _audioPlayer.seek(position, showBuffering: true); // 用户拖拽显示缓冲
+    _listeningClock.rebase(position);
     _currentPosition = position.inSeconds.toDouble();
     await _saveLastPlayedPosition();
   }
@@ -1585,6 +1470,7 @@ class GlobalPlayerService extends ChangeNotifier {
       }
 
       _isInternalTrackSwitch = true; // 标记内部切歌，抑制中断误判
+      if (fromCompletion) await _completeMeditationSession();
       // 使用增强版会话管理器切换媒体，避免数据丢失
       if (!await _switchSkippingUnavailable(1, shouldAutoPlay)) return;
       debugPrint('Successfully switched to next track at index $_currentIndex');
@@ -1733,22 +1619,8 @@ class GlobalPlayerService extends ChangeNotifier {
     debugPrint('Switching to media at index $index: ${media.title}');
 
     try {
-      // 使用增强版会话管理器智能切换媒体
-      // 这将保存当前进度并继续累计到当天的统计中
-      final sessionType = MeditationSessionManager.getSessionTypeFromCategory(
-        media.category.name,
-      );
-
-      List<String> soundEffects = [];
-      try {
-        soundEffects = _soundEffectsPlayer.currentVolumes.entries
-            .where((entry) => entry.value > 0.0)
-            .map((entry) => entry.key)
-            .toList();
-      } catch (e) {
-        debugPrint('Error getting active sound effects: $e');
-        soundEffects = [];
-      }
+      // 先结束上一首的会话，新会话等真正开始播放时再创建
+      await _endListening();
 
       // 先更新UI显示的媒体信息
       _currentMedia = media;
@@ -1767,17 +1639,6 @@ class GlobalPlayerService extends ChangeNotifier {
       // 加载音频文件
       await _loadAudioFile(media);
       await _saveLastPlayedMedia();
-
-      // 使用增强版会话管理器切换
-      await MeditationSessionManager.switchToMedia(
-        newMediaItem: media,
-        sessionType: sessionType,
-        soundEffects: soundEffects,
-      );
-
-      debugPrint(
-        'Successfully switched to new media with enhanced session manager',
-      );
 
       if (shouldAutoPlay) {
         debugPrint('Auto-playing after enhanced media switch');
@@ -2110,21 +1971,7 @@ class GlobalPlayerService extends ChangeNotifier {
       }
 
       // 完成冥想会话以确保统计数据被正确记录
-      try {
-        if (MeditationSessionManager.hasActiveSession) {
-          await MeditationSessionManager.completeSession();
-          debugPrint(
-            'Sleep timer completed: Enhanced meditation session completed',
-          );
-        } else if (MeditationSessionManager.hasActiveSession) {
-          await MeditationSessionManager.completeSession();
-          debugPrint(
-            'Sleep timer completed: Traditional meditation session completed',
-          );
-        }
-      } catch (e) {
-        debugPrint('Error completing session after sleep timer: $e');
-      }
+      await _completeMeditationSession();
 
       _sleepTimerMinutes = 0;
       notifyListeners();
@@ -2162,7 +2009,7 @@ class GlobalPlayerService extends ChangeNotifier {
       // 启动后台完成兜底监控（仅全部循环模式需要跨曲目自动播放）
       _startBackgroundCompletionWatchdog();
 
-      await MeditationSessionManager.forceSaveCurrentState();
+      await _sampleListening();
       await MeditationSessionManager.forceSaveCurrentState();
       await _saveLastPlayedPosition();
 
@@ -2183,13 +2030,6 @@ class GlobalPlayerService extends ChangeNotifier {
 
       // 停止后台监控
       _stopBackgroundCompletionWatchdog();
-
-      // 验证当前会话是否仍然有效
-      if (MeditationSessionManager.hasActiveSession) {
-        debugPrint('Resumed from background with active enhanced session');
-      } else if (MeditationSessionManager.hasActiveSession) {
-        debugPrint('Resumed from background with active traditional session');
-      }
 
       // 检查音频状态是否与预期一致
       await _checkAudioStateAfterResume();
@@ -2245,12 +2085,20 @@ class GlobalPlayerService extends ChangeNotifier {
         await Future.delayed(const Duration(milliseconds: 500));
 
         // 使用位置变化检测音频是否真的在播放（最可靠的方法）
-        final currentPosition = _currentPosition;
+        // 直接查询播放器：界面用的位置流在后台不更新
+        Future<double> readPosition() async {
+          final position = await _audioPlayer.getCurrentPosition();
+          return position == null
+              ? _currentPosition
+              : position.inMilliseconds / 1000;
+        }
+
+        final currentPosition = await readPosition();
         debugPrint('🔍 Current position before check: ${currentPosition}s');
 
         // 等待1秒检查位置是否变化
         await Future.delayed(const Duration(milliseconds: 1000));
-        final newPosition = _currentPosition;
+        final newPosition = await readPosition();
         debugPrint('🔍 Position after 1 second: ${newPosition}s');
 
         final positionChanged =
@@ -2295,6 +2143,7 @@ class GlobalPlayerService extends ChangeNotifier {
           // 立即更新状态以匹配实际情况
           _isPlaying = false;
           _playerState = MindraPlayerState.paused;
+          _pauseListening();
 
           // 强制通知UI更新
           notifyListeners();
@@ -2486,17 +2335,12 @@ class GlobalPlayerService extends ChangeNotifier {
   Future<void> prepareForTermination() async {
     try {
       // 强制保存所有状态
-      await MeditationSessionManager.forceSaveCurrentState();
+      await _sampleListening();
       await MeditationSessionManager.forceSaveCurrentState();
       await _saveLastPlayedPosition();
 
-      // 如果有活跃会话，标记为停止（而不是完成）
-      if (MeditationSessionManager.hasActiveSession) {
-        await MeditationSessionManager.stopSession();
-      }
-      if (MeditationSessionManager.hasActiveSession) {
-        await MeditationSessionManager.stopSession();
-      }
+      // 安卓按返回键也会走到这里，但声音可能还在播，此时会话要继续
+      if (!_isPlaying) await _endListening();
 
       debugPrint('Prepared for app termination');
     } catch (e) {
@@ -2514,8 +2358,7 @@ class GlobalPlayerService extends ChangeNotifier {
     // 首先标记为未初始化，防止其他操作访问
     _isInitialized = false;
 
-    // 停止播放时长统计定时器
-    _stopPlayTimeTracking();
+    _stopListeningClock();
 
     // 停止后台完成兜底监控
     _stopBackgroundCompletionWatchdog();
@@ -2539,20 +2382,13 @@ class GlobalPlayerService extends ChangeNotifier {
 
     // 在dispose前保存状态
     try {
-      await MeditationSessionManager.forceSaveCurrentState();
-      await MeditationSessionManager.forceSaveCurrentState();
       await _saveLastPlayedPosition();
     } catch (e) {
       debugPrint('Error saving state during dispose: $e');
     }
 
     // 停止所有活跃会话
-    if (MeditationSessionManager.hasActiveSession) {
-      await MeditationSessionManager.stopSession();
-    }
-    if (MeditationSessionManager.hasActiveSession) {
-      await MeditationSessionManager.stopSession();
-    }
+    await _endListening();
 
     // 安全释放音频播放器
     try {
@@ -2574,75 +2410,77 @@ class GlobalPlayerService extends ChangeNotifier {
     await _disposeInternal();
   }
 
-  /// 启动播放时长统计定时器
-  void _startPlayTimeTracking() {
-    // 防止重复启动：如果已经有定时器在运行，直接返回
-    if (_playTimeTrackingTimer != null) {
-      debugPrint('🕒 定时器已在运行，跳过重复启动');
-      return;
+  /// 声音开始播放：创建或恢复会话并开始计时
+  void _beginListening() {
+    if (_currentMedia == null) return;
+    if (MeditationSessionManager.hasActiveSession) {
+      MeditationSessionManager.resumeSession();
+    } else {
+      _startMeditationSession();
     }
+    if (_listeningClock.isRunning) return;
 
-    debugPrint('🕒 启动播放时长统计定时器 ($_playTimeTrackingIntervalSeconds秒间隔)');
-
+    _listeningClock.start();
+    final generation = _listeningClock.generation;
+    _readPlayerPosition().then((position) {
+      if (generation == _listeningClock.generation) {
+        _listeningClock.rebase(position);
+      }
+    });
+    _playTimeTrackingTimer?.cancel();
     _playTimeTrackingTimer = Timer.periodic(
-      Duration(seconds: _playTimeTrackingIntervalSeconds),
-      (timer) {
-        debugPrint(
-          '🕒 定时器触发 - isPlaying: $_isPlaying, position: $_currentPosition',
-        );
-
-        // 只在播放状态时统计时长
-        if (_isPlaying && _currentPosition > 0) {
-          // 使用基于时间间隔的更新方式（更准确）
-          MeditationSessionManager.updateSessionProgressByInterval(
-            _playTimeTrackingIntervalSeconds,
-          );
-          // 同时更新当前位置（用于UI显示）
-          MeditationSessionManager.updateSessionProgress(
-            _currentPosition.toInt(),
-          );
-
-          // 触发UI更新通知（每5秒一次）
-          MeditationSessionManager.triggerRealTimeUpdate();
-
-          // 每30秒保存一次每日统计数据到数据库（重要！）
-          if (timer.tick % 6 == 0) {
-            // 每6次触发（30秒）保存一次
-            debugPrint('🔄 定期保存每日统计数据到数据库（第${timer.tick}次触发）');
-            MeditationSessionManager.saveDailyStats();
-          }
-
-          debugPrint(
-            '播放时长统计更新: ${_currentPosition.toInt()}秒，增加$_playTimeTrackingIntervalSeconds秒到累计时长',
-          );
-        } else {
-          debugPrint(
-            '🕒 跳过统计更新 - isPlaying: $_isPlaying, position: $_currentPosition',
-          );
+      const Duration(seconds: _playTimeTrackingIntervalSeconds),
+      (timer) async {
+        await _sampleListening();
+        // 每 30 秒写一次库，进程被杀时最多丢这么多
+        if (timer.isActive && timer.tick % 6 == 0) {
+          await MeditationSessionManager.forceSaveCurrentState();
         }
       },
     );
   }
 
-  /// 停止播放时长统计定时器
-  void _stopPlayTimeTracking() {
-    if (_playTimeTrackingTimer != null) {
-      debugPrint('🕒 停止播放时长统计定时器');
-      _playTimeTrackingTimer?.cancel();
-      _playTimeTrackingTimer = null;
+  /// 直接查询播放器的位置：界面用的位置流在后台不更新
+  Future<Duration?> _readPlayerPosition() => _audioPlayer
+      .getCurrentPosition()
+      .timeout(const Duration(seconds: 2), onTimeout: () => null);
+
+  /// 把上次采样以来听的时间计入会话，继续计时
+  Future<void> _sampleListening() async {
+    if (!_listeningClock.isRunning) return;
+    final generation = _listeningClock.generation;
+    final position = await _readPlayerPosition();
+    // 等待期间可能已经暂停或切歌，那段时间已由对应操作结算
+    if (!_listeningClock.isRunning ||
+        generation != _listeningClock.generation) {
+      return;
+    }
+    MeditationSessionManager.addListenedTime(_listeningClock.sample(position));
+  }
+
+  /// 结算剩余的时间并停止计时
+  void _stopListeningClock() {
+    _playTimeTrackingTimer?.cancel();
+    _playTimeTrackingTimer = null;
+    if (_listeningClock.isRunning) {
+      MeditationSessionManager.addListenedTime(_listeningClock.stop(null));
     }
   }
 
-  /// 即时保存当前进度（用于暂停/停止/切换时）
-  void _saveCurrentProgressImmediately() {
-    if (_currentPosition > 0) {
-      // 即时更新统一管理器的进度
-      MeditationSessionManager.updateSessionProgress(_currentPosition.toInt());
+  void _pauseListening() {
+    _stopListeningClock();
+    if (MeditationSessionManager.hasActiveSession) {
+      MeditationSessionManager.pauseSession();
+    }
+  }
 
-      // 触发UI更新通知
-      MeditationSessionManager.triggerRealTimeUpdate();
-
-      debugPrint('即时保存播放进度: ${_currentPosition.toInt()}秒');
+  /// 停止计时并结束当前会话（未听完）
+  Future<void> _endListening() async {
+    _stopListeningClock();
+    try {
+      await MeditationSessionManager.stopSession();
+    } catch (e) {
+      debugPrint('Error stopping meditation session: $e');
     }
   }
 

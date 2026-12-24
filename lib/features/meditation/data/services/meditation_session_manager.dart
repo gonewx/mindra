@@ -13,12 +13,17 @@ class MeditationSessionManager {
   static DateTime? _sessionStartTime;
   static DateTime? _lastPauseTime;
   static int _totalPausedDuration = 0; // 总暂停时长(秒)
-  static int _actualDuration = 0; // 实际播放时长(秒)
+  static Duration _listened = Duration.zero; // 当前会话实际收听时长
+  static DateTime? _lastListenedAt;
+  static int _savedDuration = 0; // 当前会话已写库的时长(秒)，0 表示还没有记录
   static bool _isPaused = false;
 
-  // 每日累计数据 - 来自Enhanced管理器的核心功能
+  // 写库排队执行，保证同一条会话的多次保存按顺序落库
+  static Future<void> _writeQueue = Future.value();
+
+  // 当天累计数据，由会话表推算，不单独存储
   static DateTime? _currentMeditationDate;
-  static int _dailyCumulativeDuration = 0; // 当天累计冥想时长
+  static int _dailyBaseDuration = 0; // 当天已结束的会话时长(秒)
   static int _dailySessionCount = 0; // 当天会话数量
   static final Set<String> _dailyMediaIds = {}; // 当天播放的媒体ID
   static final Set<String> _dailySoundEffects = {}; // 当天使用的音效
@@ -43,149 +48,127 @@ class MeditationSessionManager {
   static Stream<DailyMeditationStats> get dailyStatsStream =>
       _dailyStatsController.stream;
 
-  /// 开始新的冥想会话
+  static int get _actualDuration => _listened.inSeconds;
+
+  static DateTime _dayOf(DateTime time) =>
+      DateTime(time.year, time.month, time.day);
+
+  /// 开始新的冥想会话。
+  ///
+  /// 内存状态同步生效；听满 1 秒后才写库，避免留下 0 秒的空记录。
   static Future<String> startSession({
     required MediaItem mediaItem,
     SessionType sessionType = SessionType.meditation,
     List<String> soundEffects = const [],
   }) async {
-    try {
-      final sessionId = _uuid.v4();
-      final startTime = DateTime.now();
-      final today = DateTime(startTime.year, startTime.month, startTime.day);
-
-      // 智能处理每日统计
-      if (_currentMeditationDate == null ||
-          !_isSameDay(_currentMeditationDate!, today)) {
-        await _initializeDailyStats(today);
-      }
-
-      _currentSession = MeditationSession(
-        id: sessionId,
-        mediaItemId: mediaItem.id,
-        title: mediaItem.title,
-        duration: mediaItem.duration,
-        actualDuration: 0,
-        startTime: startTime,
-        type: sessionType,
-        soundEffects: soundEffects,
-        isCompleted: false,
-        defaultImageIndex: Random().nextInt(5) + 1, // 随机选择1-5之间的图片索引
-      );
-
-      _sessionStartTime = startTime;
-      _actualDuration = 0;
-      _totalPausedDuration = 0;
-      _isPaused = false;
-      _lastPauseTime = null;
-
-      // 更新每日统计
-      _dailySessionCount++;
-      _dailyMediaIds.add(mediaItem.id);
-      _dailySoundEffects.addAll(soundEffects);
-
-      // 立即保存会话记录（状态为未完成）
-      await _saveSessionToDatabase(_currentSession!);
-
-      debugPrint(
-        'Started meditation session: ${_currentSession!.id} for ${_currentSession!.title}',
-      );
-      debugPrint(
-        'Session details: Media ID: ${mediaItem.id}, Duration: ${mediaItem.duration}s, Start time: $startTime',
-      );
-
-      // 通知更新
-      _notifyRealTimeUpdate();
-      _notifyDailyStatsUpdate();
-
-      return sessionId;
-    } catch (e) {
-      debugPrint('Error starting meditation session: $e');
-      throw Exception('Failed to start meditation session: $e');
-    }
+    final previous = _currentSession == null ? null : stopSession();
+    final session = _begin(
+      mediaItemId: mediaItem.id,
+      title: mediaItem.title,
+      duration: mediaItem.duration,
+      type: sessionType,
+      soundEffects: soundEffects,
+      startTime: DateTime.now(),
+    );
+    await previous;
+    return session.id;
   }
 
-  /// 更新会话进度 - 增强版本，包含每日累计
-  static void updateSessionProgress(int currentPositionSeconds) {
-    if (_sessionStartTime != null && _currentSession != null && !_isPaused) {
-      // 使用更智能的进度计算方式
-      // 如果当前位置小于记录的实际时长，说明可能发生了倒退（用户拖动进度条）
-      // 这种情况下不更新时长，避免计算错误
-      if (currentPositionSeconds < _actualDuration) {
-        debugPrint(
-          'Progress went backwards (likely seeked): current=$currentPositionSeconds, recorded=$_actualDuration',
-        );
-        // 更新实际位置但不计入累计时长
-        _actualDuration = currentPositionSeconds;
-        return;
-      }
+  static MeditationSession _begin({
+    required String mediaItemId,
+    required String title,
+    required int duration,
+    required SessionType type,
+    required List<String> soundEffects,
+    required DateTime startTime,
+  }) {
+    final session = MeditationSession(
+      id: _uuid.v4(),
+      mediaItemId: mediaItemId,
+      title: title,
+      duration: duration,
+      actualDuration: 0,
+      startTime: startTime,
+      type: type,
+      soundEffects: soundEffects,
+      isCompleted: false,
+      defaultImageIndex: Random().nextInt(5) + 1, // 随机选择1-5之间的图片索引
+    );
+    _clearSessionState();
+    _currentSession = session;
+    _sessionStartTime = startTime;
 
-      final previousDuration = _actualDuration;
-      _actualDuration = currentPositionSeconds;
+    _ensureDailyStats(startTime);
+    _dailySessionCount++;
+    _dailyMediaIds.add(mediaItemId);
+    _dailySoundEffects.addAll(soundEffects);
 
-      // 更新每日累计时长（增量更新）
-      final increment = _actualDuration - previousDuration;
-      if (increment > 0 && increment <= 10) {
-        // 合理的增量范围（最多10秒，避免异常值）
-        _dailyCumulativeDuration += increment;
-        debugPrint(
-          'Progress updated: position=$currentPositionSeconds, increment=$increment, daily total=$_dailyCumulativeDuration',
-        );
-      } else if (increment > 10) {
-        // 增量过大，可能是跳转或首次更新，使用保守策略
-        _dailyCumulativeDuration += 5; // 只增加5秒作为保守估计
-        debugPrint(
-          'Large progress jump detected: increment=$increment, adding conservative 5s',
-        );
-      }
-    }
+    debugPrint('Started meditation session: ${session.id} for $title');
+    _notifyRealTimeUpdate();
+    _notifyDailyStatsUpdate();
+    return session;
   }
 
-  /// 基于时间间隔更新会话进度（更准确的方法）
-  static void updateSessionProgressByInterval(int intervalSeconds) {
-    if (_sessionStartTime != null && _currentSession != null && !_isPaused) {
-      _actualDuration += intervalSeconds;
-      _dailyCumulativeDuration += intervalSeconds;
+  /// 累加实际收听的时长。
+  ///
+  /// [sessionId] 用来丢弃异步采样期间已经结束的会话的时长。
+  /// 跨过午夜时，零点之后的部分记到新的一天。
+  static void addListenedTime(
+    Duration listened, {
+    String? sessionId,
+    DateTime? now,
+  }) {
+    final session = _currentSession;
+    if (session == null ||
+        _isPaused ||
+        listened <= Duration.zero ||
+        (sessionId != null && sessionId != session.id)) {
+      return;
+    }
 
-      debugPrint(
-        'Progress updated by interval: +${intervalSeconds}s, total=$_actualDuration, daily=$_dailyCumulativeDuration',
+    final time = now ?? DateTime.now();
+    final today = _dayOf(time);
+    if (today.isAfter(_dayOf(session.startTime))) {
+      final sinceMidnight = time.difference(today);
+      final todayPart = listened < sinceMidnight ? listened : sinceMidnight;
+      final before = listened - todayPart;
+      _listened += before;
+      final endTime = before > Duration.zero ? today : _lastListenedAt;
+      unawaited(
+        _finish(
+          isCompleted: false,
+          endTime: endTime ?? session.startTime,
+        ).catchError((Object e) {
+          debugPrint('Error saving session at midnight: $e');
+        }),
+      );
+      _begin(
+        mediaItemId: session.mediaItemId,
+        title: session.title,
+        duration: session.duration,
+        type: session.type,
+        soundEffects: session.soundEffects,
+        startTime: time.subtract(todayPart),
+      );
+      _listened = todayPart;
+    } else {
+      _listened += listened;
+    }
+    _lastListenedAt = time;
+
+    // 第一次有时长时立即写库，让列表能显示这条会话
+    if (_savedDuration == 0 && _actualDuration > 0) {
+      unawaited(
+        forceSaveCurrentState().then((_) => _dataUpdateController.add(null)),
       );
     }
+    _notifyRealTimeUpdate();
+    _notifyDailyStatsUpdate();
   }
 
   /// 手动触发实时更新通知（用于关键时刻）
   static void triggerRealTimeUpdate() {
     _notifyRealTimeUpdate();
-  }
-
-  /// 智能切换媒体 - 来自Enhanced管理器的核心功能
-  static Future<String> switchToMedia({
-    required MediaItem newMediaItem,
-    SessionType? sessionType,
-    List<String> soundEffects = const [],
-  }) async {
-    try {
-      // 保存当前会话的进度（如果存在）
-      if (_currentSession != null) {
-        await _saveCurrentProgressWithoutStopping();
-        debugPrint(
-          '保存切换前进度: ${_actualDuration}s for ${_currentSession!.title}',
-        );
-      }
-
-      // 开始新会话，但继续累计到当天的统计中
-      final newSessionId = await startSession(
-        mediaItem: newMediaItem,
-        sessionType: sessionType ?? SessionType.meditation,
-        soundEffects: soundEffects,
-      );
-
-      debugPrint('切换到新媒体: ${newMediaItem.title}, 继续每日累计');
-      return newSessionId;
-    } catch (e) {
-      debugPrint('切换媒体错误: $e');
-      rethrow;
-    }
   }
 
   /// 通知实时进度更新
@@ -203,7 +186,7 @@ class MeditationSessionManager {
           : 0.0,
       'isPlaying': !_isPaused,
       'startTime': _sessionStartTime?.toIso8601String(),
-      'dailyCumulativeDuration': _dailyCumulativeDuration,
+      'dailyCumulativeDuration': dailyCumulativeDuration,
       'dailySessionCount': _dailySessionCount,
     };
 
@@ -216,7 +199,7 @@ class MeditationSessionManager {
 
     final dailyStats = DailyMeditationStats(
       date: _currentMeditationDate!,
-      totalDurationSeconds: _dailyCumulativeDuration,
+      totalDurationSeconds: dailyCumulativeDuration,
       sessionCount: _dailySessionCount,
       mediaIds: _dailyMediaIds.toList(),
       soundEffects: _dailySoundEffects.toList(),
@@ -234,11 +217,9 @@ class MeditationSessionManager {
         _lastPauseTime = DateTime.now();
 
         // 立即保存当前进度和每日统计
-        await _saveCurrentProgressWithDailyStats();
+        await forceSaveCurrentState();
 
-        debugPrint(
-          'Paused meditation session: ${_currentSession!.id}, position: ${_actualDuration}s',
-        );
+        debugPrint('Paused meditation session, duration: ${_actualDuration}s');
         _notifyRealTimeUpdate();
         _notifyDailyStatsUpdate();
       } catch (e) {
@@ -273,68 +254,42 @@ class MeditationSessionManager {
   }
 
   /// 完成会话
-  static Future<void> completeSession({
-    double rating = 0.0,
-    String? notes,
-  }) async {
-    if (_currentSession != null && _sessionStartTime != null) {
-      try {
-        final endTime = DateTime.now();
-        final completedSession = _currentSession!.copyWith(
-          actualDuration: _actualDuration,
-          endTime: endTime,
-          rating: rating,
-          notes: notes,
-          isCompleted: true,
-        );
-
-        await _updateSessionInDatabase(completedSession);
-
-        debugPrint(
-          'Completed meditation session: ${completedSession.id}, duration: ${_actualDuration}s, paused: ${_totalPausedDuration}s',
-        );
-
-        // 清理当前会话状态
-        _clearSessionState();
-
-        // 通知数据更新
-        _dataUpdateController.add(null);
-      } catch (e) {
-        debugPrint('Error completing meditation session: $e');
-        throw Exception('Failed to complete meditation session: $e');
-      }
-    }
-  }
+  static Future<void> completeSession({double rating = 0.0, String? notes}) =>
+      _finish(isCompleted: true, rating: rating, notes: notes);
 
   /// 停止会话（未完成但保存进度）
-  static Future<void> stopSession({double rating = 0.0, String? notes}) async {
-    if (_currentSession != null && _sessionStartTime != null) {
-      try {
-        final endTime = DateTime.now();
-        final stoppedSession = _currentSession!.copyWith(
-          actualDuration: _actualDuration,
-          endTime: endTime,
-          rating: rating,
-          notes: notes,
-          isCompleted: false, // 标记为未完成
-        );
+  static Future<void> stopSession({double rating = 0.0, String? notes}) =>
+      _finish(isCompleted: false, rating: rating, notes: notes);
 
-        await _updateSessionInDatabase(stoppedSession);
+  /// 内存状态立即清空，写库在队列里完成；
+  /// 之后到来的保存不会再碰到这条会话。
+  static Future<void> _finish({
+    required bool isCompleted,
+    double rating = 0.0,
+    String? notes,
+    DateTime? endTime,
+  }) async {
+    final session = _currentSession;
+    if (session == null) return;
 
-        debugPrint(
-          'Stopped meditation session: ${stoppedSession.id} for ${stoppedSession.title}, duration: ${_actualDuration}s, paused: ${_totalPausedDuration}s',
-        );
+    final duration = _actualDuration;
+    final finished = session.copyWith(
+      actualDuration: duration,
+      endTime: endTime ?? DateTime.now(),
+      rating: rating,
+      notes: notes,
+      isCompleted: isCompleted,
+    );
+    _dailyBaseDuration += duration;
+    if (duration == 0) _dailySessionCount--;
+    _clearSessionState();
 
-        // 清理当前会话状态
-        _clearSessionState();
-
-        // 通知数据更新
-        _dataUpdateController.add(null);
-      } catch (e) {
-        debugPrint('Error stopping meditation session: $e');
-        throw Exception('Failed to stop meditation session: $e');
-      }
-    }
+    if (duration > 0) await _write(finished);
+    debugPrint(
+      'Finished meditation session: ${finished.id}, '
+      'duration: ${duration}s, completed: $isCompleted',
+    );
+    _dataUpdateController.add(null);
   }
 
   /// 获取当前会话
@@ -352,43 +307,20 @@ class MeditationSessionManager {
   /// 是否有活跃会话
   static bool get hasActiveSession => _currentSession != null;
 
-  /// 保存会话到数据库
-  static Future<void> _saveSessionToDatabase(MeditationSession session) async {
-    try {
+  /// 排队写入一条会话（不存在则插入，存在则覆盖）
+  static Future<void> _write(MeditationSession session) {
+    final write = _writeQueue.then((_) async {
       if (kIsWeb) {
         await WebStorageHelper.insertMeditationSession(session);
       } else {
         await DatabaseHelper.insertMeditationSession(session.toMap());
       }
-    } catch (e) {
+    });
+    // 单次失败不影响后续写入
+    _writeQueue = write.catchError((Object e) {
       debugPrint('Error saving session to database: $e');
-      rethrow;
-    }
-  }
-
-  /// 更新数据库中的会话
-  static Future<void> _updateSessionInDatabase(
-    MeditationSession session,
-  ) async {
-    try {
-      if (kIsWeb) {
-        await WebStorageHelper.updateMeditationSession(
-          session.id,
-          session.toMap(),
-        );
-      } else {
-        await DatabaseHelper.updateMeditationSession(
-          session.id,
-          session.toMap(),
-        );
-      }
-
-      // 更新当前会话状态
-      _currentSession = session;
-    } catch (e) {
-      debugPrint('Error updating session in database: $e');
-      rethrow;
-    }
+    });
+    return write;
   }
 
   /// 获取会话类型基于媒体类别
@@ -428,50 +360,26 @@ class MeditationSessionManager {
     _currentSession = null;
     _sessionStartTime = null;
     _lastPauseTime = null;
-    _actualDuration = 0;
+    _listened = Duration.zero;
+    _lastListenedAt = null;
+    _savedDuration = 0;
     _totalPausedDuration = 0;
     _isPaused = false;
   }
 
-  // 移除自动保存定时器相关方法
-
-  /// 保存当前进度到数据库
-  static Future<void> _saveCurrentProgress() async {
-    if (_currentSession == null) return;
-
-    final updatedSession = _currentSession!.copyWith(
-      actualDuration: _actualDuration,
-    );
-
-    await _updateSessionInDatabase(updatedSession);
-  }
-
-  /// 保存当前进度但不停止会话 - Enhanced功能
-  static Future<void> _saveCurrentProgressWithoutStopping() async {
-    if (_currentSession == null) return;
-
-    final updatedSession = _currentSession!.copyWith(
-      actualDuration: _actualDuration,
-    );
-
-    await _updateSessionInDatabase(updatedSession);
-    await _saveDailyStatsToDatabase();
-  }
-
-  /// 保存当前进度和每日统计
-  static Future<void> _saveCurrentProgressWithDailyStats() async {
-    await _saveCurrentProgressWithoutStopping();
-  }
-
-  /// 强制保存当前会话状态（用于应用后台切换等场景）
+  /// 保存当前会话进度，会话保持进行中
   static Future<void> forceSaveCurrentState() async {
-    if (_currentSession != null) {
-      try {
-        await _saveCurrentProgress();
-        debugPrint('Force-saved current session state: ${_actualDuration}s');
-      } catch (e) {
-        debugPrint('Error force-saving session state: $e');
-      }
+    final session = _currentSession;
+    final duration = _actualDuration;
+    if (session == null || duration == _savedDuration) return _writeQueue;
+
+    _savedDuration = duration;
+    try {
+      await _write(session.copyWith(actualDuration: duration));
+    } catch (e) {
+      debugPrint('Error force-saving session state: $e');
+      // 让下一次保存重试
+      if (_currentSession?.id == session.id) _savedDuration = 0;
     }
   }
 
@@ -486,7 +394,7 @@ class MeditationSessionManager {
       'isPaused': _isPaused,
       'startTime': _sessionStartTime?.toIso8601String(),
       'lastPauseTime': _lastPauseTime?.toIso8601String(),
-      'dailyCumulativeDuration': _dailyCumulativeDuration,
+      'dailyCumulativeDuration': dailyCumulativeDuration,
       'dailySessionCount': _dailySessionCount,
     };
   }
@@ -496,121 +404,54 @@ class MeditationSessionManager {
     _dataUpdateController.add(null);
   }
 
-  /// 立即保存每日统计数据到数据库（供外部调用）
-  static Future<void> saveDailyStats() async {
-    debugPrint(
-      '🔄 开始保存每日统计数据：累计时长=${_dailyCumulativeDuration}s，会话数=$_dailySessionCount',
-    );
-    await _saveDailyStatsToDatabase();
-    debugPrint('🔄 每日统计数据保存完成');
+  /// 换到新的一天时重置当天累计，并异步补上当天已有的会话
+  static void _ensureDailyStats(DateTime time) {
+    final day = _dayOf(time);
+    if (_currentMeditationDate == day) return;
+    _currentMeditationDate = day;
+    _dailyBaseDuration = 0;
+    _dailySessionCount = 0;
+    _dailyMediaIds.clear();
+    _dailySoundEffects.clear();
+    unawaited(_loadDailyStats(day, before: time));
   }
 
-  /// 初始化每日统计
-  static Future<void> _initializeDailyStats(DateTime date) async {
-    _currentMeditationDate = date;
-
+  static Future<void> _loadDailyStats(
+    DateTime day, {
+    required DateTime before,
+  }) async {
     try {
-      final existingStats = await _loadDailyStatsFromDatabase(date);
-      if (existingStats != null) {
-        _dailyCumulativeDuration = existingStats.totalDurationSeconds;
-        _dailySessionCount = existingStats.sessionCount;
-        _dailyMediaIds.clear();
-        _dailyMediaIds.addAll(existingStats.mediaIds);
-        _dailySoundEffects.clear();
-        _dailySoundEffects.addAll(existingStats.soundEffects);
-
-        debugPrint(
-          '恢复每日统计: duration=${_dailyCumulativeDuration}s, sessions=$_dailySessionCount',
-        );
+      final List<MeditationSession> sessions;
+      if (kIsWeb) {
+        sessions = await WebStorageHelper.getAllMeditationSessions();
       } else {
-        _dailyCumulativeDuration = 0;
-        _dailySessionCount = 0;
-        _dailyMediaIds.clear();
-        _dailySoundEffects.clear();
-        debugPrint('初始化新的每日统计');
+        sessions = (await DatabaseHelper.getMeditationSessionsByDateRange(
+          day,
+          before,
+        )).map(MeditationSession.fromMap).toList();
       }
-    } catch (e) {
-      debugPrint('初始化每日统计错误: $e');
-      _dailyCumulativeDuration = 0;
-      _dailySessionCount = 0;
-      _dailyMediaIds.clear();
-      _dailySoundEffects.clear();
-    }
-  }
-
-  /// 保存每日统计到数据库
-  static Future<void> _saveDailyStatsToDatabase() async {
-    if (_currentMeditationDate == null) return;
-
-    try {
-      final dailyStats = DailyMeditationStats(
-        date: _currentMeditationDate!,
-        totalDurationSeconds: _dailyCumulativeDuration,
-        sessionCount: _dailySessionCount,
-        mediaIds: _dailyMediaIds.toList(),
-        soundEffects: _dailySoundEffects.toList(),
-        lastUpdated: DateTime.now(),
-      );
-
-      await _saveDailyStatsData(dailyStats);
-    } catch (e) {
-      debugPrint('保存每日统计错误: $e');
-    }
-  }
-
-  /// 从数据库加载每日统计
-  static Future<DailyMeditationStats?> _loadDailyStatsFromDatabase(
-    DateTime date,
-  ) async {
-    try {
-      return await _loadDailyStatsData(date);
+      if (_currentMeditationDate != day) return;
+      for (final session in sessions) {
+        // 本次启动后产生的会话已经计入内存
+        if (_dayOf(session.startTime) != day ||
+            !session.startTime.isBefore(before) ||
+            session.actualDuration <= 0) {
+          continue;
+        }
+        _dailyBaseDuration += session.actualDuration;
+        _dailySessionCount++;
+        _dailyMediaIds.add(session.mediaItemId);
+        _dailySoundEffects.addAll(session.soundEffects);
+      }
+      _notifyDailyStatsUpdate();
     } catch (e) {
       debugPrint('加载每日统计错误: $e');
-      return null;
     }
-  }
-
-  static Future<void> _saveDailyStatsData(DailyMeditationStats stats) async {
-    final key = 'daily_stats_${_getDateKey(stats.date)}';
-    final value = stats.toJson();
-
-    if (kIsWeb) {
-      await WebStorageHelper.setPreference(key, value);
-    } else {
-      await DatabaseHelper.setPreference(key, value);
-    }
-  }
-
-  static Future<DailyMeditationStats?> _loadDailyStatsData(
-    DateTime date,
-  ) async {
-    final key = 'daily_stats_${_getDateKey(date)}';
-
-    String? value;
-    if (kIsWeb) {
-      value = await WebStorageHelper.getPreference(key);
-    } else {
-      value = await DatabaseHelper.getPreference(key);
-    }
-
-    if (value != null && value.isNotEmpty) {
-      return DailyMeditationStats.fromJson(value);
-    }
-    return null;
-  }
-
-  static bool _isSameDay(DateTime date1, DateTime date2) {
-    return date1.year == date2.year &&
-        date1.month == date2.month &&
-        date1.day == date2.day;
-  }
-
-  static String _getDateKey(DateTime date) {
-    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }
 
   // 新增：每日统计访问器
-  static int get dailyCumulativeDuration => _dailyCumulativeDuration;
+  static int get dailyCumulativeDuration =>
+      _dailyBaseDuration + _actualDuration;
   static int get dailySessionCount => _dailySessionCount;
   static DateTime? get currentMeditationDate => _currentMeditationDate;
 
@@ -620,7 +461,7 @@ class MeditationSessionManager {
 
     return DailyMeditationStats(
       date: _currentMeditationDate!,
-      totalDurationSeconds: _dailyCumulativeDuration,
+      totalDurationSeconds: dailyCumulativeDuration,
       sessionCount: _dailySessionCount,
       mediaIds: _dailyMediaIds.toList(),
       soundEffects: _dailySoundEffects.toList(),

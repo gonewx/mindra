@@ -1021,6 +1021,20 @@ class DatabaseHelper {
     return result.isNotEmpty ? result.first['value'] as String? : null;
   }
 
+  static Future<Map<String, String>> getPreferencesByPrefix(
+    String prefix,
+  ) async {
+    final db = await database;
+    final rows = await db.query(
+      _userPreferencesTable,
+      where: 'substr(key, 1, ?) = ?',
+      whereArgs: [prefix.length, prefix],
+    );
+    return {
+      for (final row in rows) row['key'] as String: row['value'] as String,
+    };
+  }
+
   static Future<void> deletePreference(String key) async {
     final db = await database;
     await db.delete(_userPreferencesTable, where: 'key = ?', whereArgs: [key]);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
+import 'dart:math';
 import '../../../meditation/presentation/widgets/goal_settings_dialog.dart';
 import '../../../../features/goals/data/services/goal_service.dart';
 import '../../../../features/goals/domain/entities/user_goal.dart';
@@ -65,13 +66,13 @@ class _DailyGoalCardState extends State<DailyGoalCard> {
     // 这样可以提供更流畅的用户体验
     if (_currentGoal != null && _statistics != null) {
       setState(() {
-        _calculateProgressWithRealTimeData(updateData);
+        _calculateProgressWithRealTimeData();
       });
     }
   }
 
   /// 使用实时数据计算进度
-  void _calculateProgressWithRealTimeData(Map<String, dynamic> updateData) {
+  void _calculateProgressWithRealTimeData() {
     if (_currentGoal == null) {
       _progressValue = 0.0;
       return;
@@ -80,16 +81,11 @@ class _DailyGoalCardState extends State<DailyGoalCard> {
     // 获取每日目标时长（分钟）
     final goalMinutes = _getGoalMinutes();
 
-    // 获取今日实际冥想时长（包括当前正在进行的会话）
-    final today = DateTime.now();
-    var todayMinutes = _getTodayMinutes(today);
-
-    // 如果有实时会话数据，添加当前会话的时长
-    if (updateData['actualDuration'] != null) {
-      final currentSessionMinutes =
-          (updateData['actualDuration'] as int) / 60.0;
-      todayMinutes += currentSessionMinutes.round();
-    }
+    // 会话管理器的当天累计已包含正在进行的会话；
+    // 统计数据可能还包含旧版本补足的时长，取较大者，不能相加
+    final liveMinutes =
+        (MeditationSessionManager.dailyCumulativeDuration + 59) ~/ 60;
+    final todayMinutes = max(_getTodayMinutes(DateTime.now()), liveMinutes);
 
     // 计算进度
     _progressValue = (todayMinutes / goalMinutes).clamp(0.0, 1.0);

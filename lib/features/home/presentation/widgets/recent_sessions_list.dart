@@ -82,15 +82,15 @@ class _RecentSessionsListState extends State<RecentSessionsList> {
 
   /// 处理实时进度更新
   void _handleRealTimeUpdate(Map<String, dynamic> updateData) {
-    // 如果当前播放的媒体在最近会话列表中，更新其显示时长
-    final mediaItemId = updateData['mediaItemId'] as String?;
+    // 如果当前会话在最近会话列表中，更新其显示时长
+    final sessionId = updateData['sessionId'] as String?;
     final actualDuration = updateData['actualDuration'] as int?;
 
-    if (mediaItemId != null && actualDuration != null) {
+    if (sessionId != null && actualDuration != null) {
       setState(() {
         // 查找并更新对应的会话项
         for (int i = 0; i < _recentSessions.length; i++) {
-          if (_recentSessions[i].session.mediaItemId == mediaItemId) {
+          if (_recentSessions[i].session.id == sessionId) {
             // 为了实时显示，我们创建一个临时的会话对象
             final updatedSession = _recentSessions[i].session.copyWith(
               actualDuration: actualDuration,
@@ -172,7 +172,7 @@ class _RecentSessionsListState extends State<RecentSessionsList> {
   }
 
   String _formatDuration(int seconds) {
-    final minutes = seconds ~/ 60;
+    final minutes = (seconds + 59) ~/ 60; // 与统计页一致，向上取整
     final localizations = AppLocalizations.of(context);
     if (localizations?.locale.languageCode == 'zh') {
       return '$minutes分钟';

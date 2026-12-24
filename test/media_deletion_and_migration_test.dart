@@ -137,6 +137,7 @@ void main() {
 
   test('素材已删除时保存会话，不再生成占位素材', () async {
     await MeditationSessionManager.startSession(mediaItem: item('gone', '/x'));
+    MeditationSessionManager.addListenedTime(const Duration(seconds: 5));
     await MeditationSessionManager.stopSession();
     expect(await DatabaseHelper.getMediaItems(), isEmpty);
     expect(await DatabaseHelper.getAllMeditationSessions(), hasLength(1));

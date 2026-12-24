@@ -4,6 +4,7 @@ import '../../../../core/database/web_storage_helper.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../domain/entities/meditation_session.dart';
 import '../../domain/entities/meditation_statistics.dart';
+import 'meditation_session_manager.dart' show DailyMeditationStats;
 
 class MeditationStatisticsService {
   /// 获取用户的冥想统计数据
@@ -23,9 +24,6 @@ class MeditationStatisticsService {
             .map((data) => MeditationSession.fromMap(data))
             .toList();
       }
-
-      // 融合增强版会话管理器的每日统计数据
-      sessions = await _mergeEnhancedDailyStats(sessions);
 
       // 计算统计数据
       final now = DateTime.now();
@@ -49,25 +47,26 @@ class MeditationStatisticsService {
           .where((session) => session.isCompleted || session.actualDuration > 0)
           .toList();
 
+      // 先按天累加秒数，最后才换算成分钟，避免每条会话各自进位
+      final secondsByDay = await _secondsByDay(validSessions);
+
       // 计算当前连续天数
-      final streakDays = _calculateStreakDays(validSessions);
+      final streakDays = _calculateStreakDays({
+        ...secondsByDay.keys,
+        for (final session in validSessions) _getDateKey(session.startTime),
+      });
 
       // 计算本周时长
       final weeklyMinutes = _calculateWeeklyMinutes(
-        validSessions,
+        secondsByDay,
         weekStart,
         weekEnd,
       );
 
       // 计算总统计（使用已过滤的有效会话）
       final totalSessions = validSessions.length;
-      final totalMinutes = validSessions.fold<int>(
-        0,
-        (sum, session) =>
-            sum +
-            (session.actualDuration > 0
-                ? ((session.actualDuration + 59) ~/ 60)
-                : 0),
+      final totalMinutes = _toMinutes(
+        secondsByDay.values.fold(0, (sum, seconds) => sum + seconds),
       );
       final averageRating = validSessions.isNotEmpty
           ? validSessions.fold<double>(
@@ -79,7 +78,7 @@ class MeditationStatisticsService {
       final completedSessions = validSessions.length; // 所有有效会话都算作已完成
 
       // 计算本周每天的数据
-      final weeklyData = _calculateWeeklyData(validSessions, weekStart);
+      final weeklyData = _calculateWeeklyData(secondsByDay, weekStart);
 
       // 生成成就
       final achievements = localizations != null
@@ -93,7 +92,11 @@ class MeditationStatisticsService {
           : <Achievement>[];
 
       // 生成月度记录
-      final monthlyRecords = _generateMonthlyRecords(validSessions, now);
+      final monthlyRecords = _generateMonthlyRecords(
+        validSessions,
+        secondsByDay,
+        now,
+      );
 
       return MeditationStatistics(
         streakDays: streakDays,
@@ -114,21 +117,8 @@ class MeditationStatisticsService {
   }
 
   /// 计算当前连续天数
-  static int _calculateStreakDays(List<MeditationSession> validSessions) {
-    if (validSessions.isEmpty) return 0;
-
-    // 按日期分组
-    final Map<String, List<MeditationSession>> sessionsByDate = {};
-    for (final session in validSessions) {
-      final dateKey = _getDateKey(session.startTime);
-      sessionsByDate[dateKey] = sessionsByDate[dateKey] ?? [];
-      sessionsByDate[dateKey]!.add(session);
-    }
-
-    if (sessionsByDate.isEmpty) return 0;
-
-    // debugPrint('连续天数计算 - 有效会话数量: ${validSessions.length}');
-    // debugPrint('连续天数计算 - 有冥想的日期: ${sessionsByDate.keys.toList()..sort()}');
+  static int _calculateStreakDays(Set<String> activeDays) {
+    if (activeDays.isEmpty) return 0;
 
     // 计算当前连续天数（从今天或最近的冥想日期开始往前推）
     final today = DateTime.now();
@@ -137,13 +127,13 @@ class MeditationStatisticsService {
 
     // 确定开始计算的日期
     DateTime startDate;
-    if (sessionsByDate.containsKey(todayKey)) {
+    if (activeDays.contains(todayKey)) {
       startDate = today;
-    } else if (sessionsByDate.containsKey(yesterdayKey)) {
+    } else if (activeDays.contains(yesterdayKey)) {
       startDate = today.subtract(const Duration(days: 1));
     } else {
       // 如果今天和昨天都没有冥想，找到最近的冥想日期
-      final sortedDates = sessionsByDate.keys.toList()..sort();
+      final sortedDates = activeDays.toList()..sort();
       if (sortedDates.isEmpty) return 0;
 
       // 检查最近的冥想日期是否在合理范围内（比如一周内）
@@ -165,7 +155,7 @@ class MeditationStatisticsService {
     // 从开始日期往前推，计算连续天数
     while (true) {
       final dateKey = _getDateKey(checkDate);
-      if (sessionsByDate.containsKey(dateKey)) {
+      if (activeDays.contains(dateKey)) {
         currentStreakDays++;
         // debugPrint('连续天数计算 - 第$currentStreakDays天: $dateKey');
         checkDate = checkDate.subtract(const Duration(days: 1));
@@ -188,62 +178,35 @@ class MeditationStatisticsService {
     );
   }
 
+  static int _toMinutes(int seconds) => (seconds + 59) ~/ 60;
+
   /// 计算本周时长
   static int _calculateWeeklyMinutes(
-    List<MeditationSession> sessions,
+    Map<String, int> secondsByDay,
     DateTime weekStart,
     DateTime weekEnd,
   ) {
-    final weeklySessions = sessions.where((session) {
-      // 使用会话的开始时间与本周范围进行比较
-      return session.startTime.isAfter(
-            weekStart.subtract(const Duration(milliseconds: 1)),
-          ) &&
-          session.startTime.isBefore(
-            weekEnd.add(const Duration(milliseconds: 1)),
-          );
-    }).toList();
-
-    return weeklySessions.fold<int>(
-      0,
-      (sum, session) =>
-          sum +
-          (session.actualDuration > 0
-              ? ((session.actualDuration + 59) ~/ 60)
-              : 0),
-    );
+    var seconds = 0;
+    for (final MapEntry(:key, :value) in secondsByDay.entries) {
+      final day = _parseDateKeyLocal(key);
+      if (!day.isBefore(weekStart) && !day.isAfter(weekEnd)) seconds += value;
+    }
+    return _toMinutes(seconds);
   }
 
   /// 计算本周每天的数据
   static List<int> _calculateWeeklyData(
-    List<MeditationSession> sessions,
+    Map<String, int> secondsByDay,
     DateTime weekStart,
-  ) {
-    final weeklyData = List<int>.filled(7, 0);
-
-    for (final session in sessions) {
-      final sessionDate = DateTime(
-        session.startTime.year,
-        session.startTime.month,
-        session.startTime.day,
-      );
-      final startDate = DateTime(
-        weekStart.year,
-        weekStart.month,
-        weekStart.day,
-      );
-      final dayIndex = sessionDate.difference(startDate).inDays;
-
-      // 确保只计算本周内的会话数据
-      if (dayIndex >= 0 && dayIndex < 7) {
-        weeklyData[dayIndex] += session.actualDuration > 0
-            ? ((session.actualDuration + 59) ~/ 60)
-            : 0;
-      }
-    }
-
-    return weeklyData;
-  }
+  ) => [
+    for (var i = 0; i < 7; i++)
+      _toMinutes(
+        secondsByDay[_getDateKey(
+              DateTime(weekStart.year, weekStart.month, weekStart.day + i),
+            )] ??
+            0,
+      ),
+  ];
 
   /// 生成成就
   static List<Achievement> _generateAchievements(
@@ -298,80 +261,39 @@ class MeditationStatisticsService {
     return achievements;
   }
 
-  /// 生成月度记录
+  /// 生成月度记录：当月每天一条，其他月份只包含有数据的日期
   static List<MeditationDayRecord> _generateMonthlyRecords(
     List<MeditationSession> sessions,
+    Map<String, int> secondsByDay,
     DateTime now,
   ) {
-    final records = <MeditationDayRecord>[];
-
-    // 按日期分组会话
-    final Map<String, List<MeditationSession>> sessionsByDate = {};
+    final sessionCounts = <String, int>{};
     for (final session in sessions) {
-      final dateKey = _getDateKey(session.startTime);
-      sessionsByDate[dateKey] = sessionsByDate[dateKey] ?? [];
-      sessionsByDate[dateKey]!.add(session);
-    }
-
-    // 生成当前月份的每日记录
-    final currentMonthEnd = DateTime(now.year, now.month + 1, 0);
-
-    for (int day = 1; day <= currentMonthEnd.day; day++) {
-      final date = DateTime(now.year, now.month, day);
-      final dateKey = _getDateKey(date);
-      final daySessions = sessionsByDate[dateKey] ?? [];
-
-      records.add(
-        MeditationDayRecord(
-          date: date,
-          sessionCount: daySessions.length,
-          totalMinutes: daySessions.fold<int>(
-            0,
-            (sum, session) =>
-                sum +
-                (session.actualDuration > 0
-                    ? ((session.actualDuration + 59) ~/ 60)
-                    : 0),
-          ),
-          hasSession: daySessions.isNotEmpty,
-        ),
+      sessionCounts.update(
+        _getDateKey(session.startTime),
+        (count) => count + 1,
+        ifAbsent: () => 1,
       );
     }
 
-    // 如果有其他月份的会话数据，也包含在记录中（用于历史数据完整性）
-    final currentMonthKeys = records.map((r) => _getDateKey(r.date)).toSet();
-    for (final dateKey in sessionsByDate.keys) {
-      if (!currentMonthKeys.contains(dateKey)) {
-        final parts = dateKey.split('-');
-        final date = DateTime(
-          int.parse(parts[0]),
-          int.parse(parts[1]),
-          int.parse(parts[2]),
-        );
-        final daySessions = sessionsByDate[dateKey]!;
+    final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+    final days = {
+      for (var day = 1; day <= daysInMonth; day++)
+        _getDateKey(DateTime(now.year, now.month, day)),
+      ...sessionCounts.keys,
+      ...secondsByDay.keys,
+    }.toList()..sort();
 
-        records.add(
-          MeditationDayRecord(
-            date: date,
-            sessionCount: daySessions.length,
-            totalMinutes: daySessions.fold<int>(
-              0,
-              (sum, session) =>
-                  sum +
-                  (session.actualDuration > 0
-                      ? ((session.actualDuration + 59) ~/ 60)
-                      : 0),
-            ),
-            hasSession: true,
-          ),
-        );
-      }
-    }
-
-    // 按日期排序
-    records.sort((a, b) => a.date.compareTo(b.date));
-
-    return records;
+    return [
+      for (final day in days)
+        MeditationDayRecord(
+          date: _parseDateKeyLocal(day),
+          sessionCount: sessionCounts[day] ?? 0,
+          totalMinutes: _toMinutes(secondsByDay[day] ?? 0),
+          hasSession:
+              sessionCounts.containsKey(day) || (secondsByDay[day] ?? 0) > 0,
+        ),
+    ];
   }
 
   /// 获取日期键
@@ -394,99 +316,57 @@ class MeditationStatisticsService {
     );
   }
 
-  /// 融合增强版会话管理器的每日统计数据
-  static Future<List<MeditationSession>> _mergeEnhancedDailyStats(
-    List<MeditationSession> originalSessions,
-  ) async {
-    try {
-      final Map<String, List<MeditationSession>> sessionsByDate = {};
-      final Map<String, int> dailyTotalsByDate = {};
-
-      // 将原始会话按日期分组
-      for (final session in originalSessions) {
-        final dateKey = _getDateKey(session.startTime);
-        sessionsByDate[dateKey] = sessionsByDate[dateKey] ?? [];
-        sessionsByDate[dateKey]!.add(session);
-
-        // 计算每日总时长
-        final currentTotal = dailyTotalsByDate[dateKey] ?? 0;
-        dailyTotalsByDate[dateKey] = currentTotal + session.actualDuration;
-      }
-
-      // 读取最近30天的增强版每日统计数据
-      final now = DateTime.now();
-      final List<MeditationSession> mergedSessions = List.from(
-        originalSessions,
+  static Map<String, int> _recordedSecondsByDay(
+    List<MeditationSession> sessions,
+  ) {
+    final result = <String, int>{};
+    for (final session in sessions) {
+      if (session.actualDuration <= 0) continue;
+      result.update(
+        _getDateKey(session.startTime),
+        (seconds) => seconds + session.actualDuration,
+        ifAbsent: () => session.actualDuration,
       );
-
-      for (int i = 0; i < 30; i++) {
-        final checkDate = now.subtract(Duration(days: i));
-        final dateKey = _getDateKey(checkDate);
-
-        // 尝试读取该日期的增强版统计数据
-        String? enhancedStatsJson;
-        final prefKey = 'daily_stats_$dateKey';
-
-        if (kIsWeb) {
-          enhancedStatsJson = await WebStorageHelper.getPreference(prefKey);
-        } else {
-          enhancedStatsJson = await DatabaseHelper.getPreference(prefKey);
-        }
-
-        if (enhancedStatsJson != null && enhancedStatsJson.isNotEmpty) {
-          try {
-            // 解析增强版统计数据
-            final regex = RegExp(r'"totalDurationSeconds":(\d+)');
-            final match = regex.firstMatch(enhancedStatsJson);
-
-            if (match != null) {
-              final enhancedTotalSeconds = int.parse(match.group(1)!);
-              final currentTotalSeconds = dailyTotalsByDate[dateKey] ?? 0;
-
-              // 如果增强版的统计数据大于数据库记录的总和，说明有遗漏的数据
-              if (enhancedTotalSeconds > currentTotalSeconds) {
-                final missingSeconds =
-                    enhancedTotalSeconds - currentTotalSeconds;
-
-                debugPrint(
-                  'Statistics merge: Found missing data for $dateKey: '
-                  '${missingSeconds}s (enhanced: ${enhancedTotalSeconds}s, db: ${currentTotalSeconds}s)',
-                );
-
-                // 创建一个虚拟会话记录来补足缺失的统计数据
-                final virtualSession = MeditationSession(
-                  id: 'virtual_${dateKey}_${DateTime.now().millisecondsSinceEpoch}',
-                  mediaItemId: 'enhanced_daily_stats',
-                  title: '每日累计冥想时长',
-                  duration: missingSeconds,
-                  actualDuration: missingSeconds,
-                  startTime: checkDate,
-                  endTime: checkDate.add(Duration(seconds: missingSeconds)),
-                  type: SessionType.meditation,
-                  soundEffects: [],
-                  isCompleted: true,
-                  rating: 0.0,
-                  notes: '增强版会话管理器记录的每日累计时长',
-                  defaultImageIndex: 1,
-                );
-
-                mergedSessions.add(virtualSession);
-                debugPrint(
-                  'Added virtual session for $dateKey with ${missingSeconds}s',
-                );
-              }
-            }
-          } catch (e) {
-            debugPrint('Error parsing enhanced stats for $dateKey: $e');
-          }
-        }
-      }
-
-      return mergedSessions;
-    } catch (e) {
-      debugPrint('Error merging enhanced daily stats: $e');
-      return originalSessions; // 发生错误时返回原始数据
     }
+    return result;
+  }
+
+  static const String _legacyDailyStatsPrefix = 'daily_stats_';
+
+  /// 每天的收听秒数。
+  ///
+  /// 旧版本会漏记会话时长，另存了一份每日累计。升级后不再写入这份数据，
+  /// 但仍用它补上历史差额，避免用户以前的总时长变少；只补时长，不增加次数。
+  static Future<Map<String, int>> _secondsByDay(
+    List<MeditationSession> sessions,
+  ) async {
+    final result = _recordedSecondsByDay(sessions);
+
+    final legacy = kIsWeb
+        ? await WebStorageHelper.getPreferencesByPrefix(_legacyDailyStatsPrefix)
+        : await DatabaseHelper.getPreferencesByPrefix(_legacyDailyStatsPrefix);
+    for (final MapEntry(:key, :value) in legacy.entries) {
+      try {
+        final day = key.substring(_legacyDailyStatsPrefix.length);
+        _parseDateKeyLocal(day); // 键格式不对时跳过
+        final stats = DailyMeditationStats.fromJson(value);
+        // 只和旧版本当时已有的会话比较，升级当天新增的会话照常累加
+        final recorded = sessions
+            .where(
+              (s) =>
+                  _getDateKey(s.startTime) == day &&
+                  !s.startTime.isAfter(stats.lastUpdated),
+            )
+            .fold(0, (sum, s) => sum + s.actualDuration);
+        final missing = stats.totalDurationSeconds - recorded;
+        if (missing > 0) {
+          result.update(day, (s) => s + missing, ifAbsent: () => missing);
+        }
+      } catch (e) {
+        debugPrint('Error parsing legacy daily stats $key: $e');
+      }
+    }
+    return result;
   }
 
   /// 刷新统计数据缓存
@@ -532,14 +412,10 @@ class MeditationStatisticsService {
       }).toList();
 
       // 基于过滤后的会话计算统计数据
+      final secondsByDay = _recordedSecondsByDay(filteredSessions);
       final totalSessions = filteredSessions.length;
-      final totalMinutes = filteredSessions.fold<int>(
-        0,
-        (sum, session) =>
-            sum +
-            (session.actualDuration > 0
-                ? ((session.actualDuration + 59) ~/ 60)
-                : 0),
+      final totalMinutes = _toMinutes(
+        filteredSessions.fold(0, (sum, s) => sum + s.actualDuration),
       );
       final averageRating = filteredSessions.isNotEmpty
           ? filteredSessions.fold<double>(
@@ -553,13 +429,16 @@ class MeditationStatisticsService {
           .length;
 
       return MeditationStatistics(
-        streakDays: _calculateStreakDays(filteredSessions),
+        streakDays: _calculateStreakDays({
+          for (final session in filteredSessions)
+            _getDateKey(session.startTime),
+        }),
         weeklyMinutes: totalMinutes,
         totalSessions: totalSessions,
         totalMinutes: totalMinutes,
         averageRating: averageRating,
         completedSessions: completedSessions,
-        weeklyData: _calculateWeeklyData(filteredSessions, start),
+        weeklyData: _calculateWeeklyData(secondsByDay, start),
         achievements: localizations != null
             ? _generateAchievements(
                 filteredSessions,
@@ -569,7 +448,11 @@ class MeditationStatisticsService {
                 localizations,
               )
             : <Achievement>[],
-        monthlyRecords: _generateMonthlyRecords(filteredSessions, end),
+        monthlyRecords: _generateMonthlyRecords(
+          filteredSessions,
+          secondsByDay,
+          end,
+        ),
       );
     } catch (e) {
       debugPrint('Error getting statistics for date range: $e');
