@@ -177,13 +177,7 @@ generate_export_options() {
 
 # ---- 构建 ------------------------------------------------------------------
 do_build() {
-    if [ "$CLEAN" = true ]; then
-        log_info "flutter clean..."
-        flutter clean >/dev/null
-        flutter pub get >/dev/null
-    else
-        flutter pub get >/dev/null
-    fi
+    flutter pub get >/dev/null
 
     # 记录构建前最新 IPA 的 mtime（epoch 秒）：flutter build ipa 导出失败时
     # 不会更新 build/ios/ipa/ 里的产物，若不检查会拿旧 IPA 误报成功
@@ -275,6 +269,11 @@ main() {
     read_signing_config
     unlock_signing_keychain
     read_versions
+    # 清理要在生成导出配置之前，否则会把它一起删掉
+    if [ "$CLEAN" = true ]; then
+        log_info "flutter clean..."
+        flutter clean >/dev/null
+    fi
     generate_export_options
     do_build
     verify_ipa
