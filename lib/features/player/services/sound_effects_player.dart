@@ -317,6 +317,14 @@ class SoundEffectsPlayer {
     }
   }
 
+  /// 停止音效并把音量恢复为默认值，不写入存储
+  Future<void> resetSettings() async {
+    await _stopCurrentEffect();
+    _volumes.updateAll((_, _) => 0.0);
+    _masterVolume = 0.5;
+    _onStateChanged?.call();
+  }
+
   // 释放资源
   Future<void> dispose() async {
     try {

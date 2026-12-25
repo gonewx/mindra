@@ -229,6 +229,7 @@ class WebStorageHelper {
     _localStorage.remove(_mediaItemsKey);
     _localStorage.remove(_sessionsKey);
     _localStorage.remove(_preferencesKey);
+    _mediaBytes.clear();
   }
 
   // Meditation Sessions operations

@@ -6,9 +6,13 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/theme_provider.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/di/injection_container.dart';
+import '../../../../core/services/data_reset_service.dart';
 import '../../../../core/services/reminder_scheduler_service.dart';
 import '../../../goals/data/services/goal_service.dart';
 import '../../../meditation/presentation/widgets/reminder_settings_dialog.dart';
+import '../../../player/services/global_player_service.dart';
+import '../widgets/clear_data_dialog.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -130,6 +134,18 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(height: 24),
 
             _buildSettingsSection(
+              title: localizations.dataManagement,
+              items: [
+                _SettingItem(
+                  icon: Icons.delete_forever,
+                  title: localizations.clearAllData,
+                  onTap: () => _showClearDataDialog(themeProvider),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+
+            _buildSettingsSection(
               title: localizations.about,
               items: [
                 _SettingItem(
@@ -147,6 +163,27 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(height: 24),
           ],
         ),
+      ),
+    );
+  }
+
+  Future<void> _showClearDataDialog(ThemeProvider themeProvider) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final cleared = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ClearDataDialog(
+        onClear: () => DataResetService.clearAllData(
+          player: getIt<GlobalPlayerService>(),
+          themeProvider: themeProvider,
+        ),
+      ),
+    );
+    if (cleared != true || !mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(AppLocalizations.of(context)!.clearAllDataSuccess),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }

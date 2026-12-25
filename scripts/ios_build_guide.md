@@ -98,10 +98,6 @@
 如果应用使用了特殊权限，需要在 Info.plist 中添加相应的使用说明：
 
 ```xml
-<!-- 如果使用麦克风 -->
-<key>NSMicrophoneUsageDescription</key>
-<string>Mindra 需要访问麦克风来录制您的冥想笔记</string>
-
 <!-- 如果使用通知 -->
 <key>NSUserNotificationUsageDescription</key>
 <string>Mindra 需要发送通知来提醒您的冥想时间</string>

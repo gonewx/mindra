@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import '../../data/services/meditation_session_manager.dart';
 import '../../data/services/meditation_statistics_service.dart';
 import '../../domain/entities/meditation_statistics.dart';
 import '../widgets/goal_settings_dialog.dart';
@@ -6,6 +10,7 @@ import '../widgets/reminder_settings_dialog.dart';
 import '../../../goals/domain/entities/user_goal.dart';
 import '../../../goals/data/services/goal_service.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/router/app_router.dart';
 
 class MeditationHistoryPage extends StatefulWidget {
   const MeditationHistoryPage({super.key});
@@ -18,11 +23,22 @@ class _MeditationHistoryPageState extends State<MeditationHistoryPage> {
   MeditationStatistics? _statistics;
   UserGoal? _userGoal;
   bool _isLoading = true;
+  late final StreamSubscription<void> _updates;
 
   @override
   void initState() {
     super.initState();
     // 不在 initState 中立即加载数据，等待 didChangeDependencies
+    // 从记录页删除后返回时，本页没有重建，要靠通知刷新
+    _updates = MeditationSessionManager.dataUpdateStream.listen((_) {
+      if (mounted) _loadData();
+    });
+  }
+
+  @override
+  void dispose() {
+    _updates.cancel();
+    super.dispose();
   }
 
   @override
@@ -286,12 +302,22 @@ class _MeditationHistoryPageState extends State<MeditationHistoryPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      localizations.historyMeditationHistory,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: theme.colorScheme.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            localizations.historyMeditationHistory,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: theme.colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => context.go(AppRouter.sessionRecords),
+                          child: Text(localizations.sessionRecordsViewAll),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 20),
                     _CalendarGrid(monthlyRecords: statistics.monthlyRecords),

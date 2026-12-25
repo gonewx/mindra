@@ -1,4 +1,6 @@
 [env]
+# 不编译 audio_session 的麦克风代码（SwiftPM 构建读这个变量，CocoaPods 见 ios/Podfile）
+AUDIO_SESSION_MICROPHONE = "0"
 IOS_DEVICE_ID = "00008150-001474443AE0C01C"
 IOS_BUNDLE_ID = "com.gonewx.mindra.app"
 # 编译机 SSH 别名，见 scripts/ios_sync.sh

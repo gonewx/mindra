@@ -140,6 +140,12 @@ class MediaFileStore {
     }
   }
 
+  /// 删除应用保存的全部素材文件，不会碰用户的原文件。
+  Future<void> deleteAll() async {
+    if (!managesImports) return;
+    await (await _mediaDirectory()).delete(recursive: true);
+  }
+
   Future<Directory> _mediaDirectory() async {
     final dir = Directory(
       p.join((await _baseDirectory()).path, _directoryName),

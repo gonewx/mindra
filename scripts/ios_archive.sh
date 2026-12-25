@@ -192,6 +192,9 @@ do_build() {
     before_mtime=$(ls -t build/ios/ipa/*.ipa 2>/dev/null | head -n 1 | xargs stat -f %m 2>/dev/null || true)
     before_mtime="${before_mtime:-0}"
 
+    # 不编译 audio_session 的麦克风代码（SwiftPM 构建读这个变量，CocoaPods 见 ios/Podfile）
+    export AUDIO_SESSION_MICROPHONE=0
+
     log_info "开始构建 IPA（约 1-3 分钟）..."
     flutter build ipa --release \
         --build-name="$MARKETING_VERSION" \

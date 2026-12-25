@@ -1043,9 +1043,13 @@ class DatabaseHelper {
   // Utility methods
   static Future<void> clearAllData() async {
     final db = await database;
-    await db.delete(_mediaItemsTable);
-    await db.delete(_meditationSessionsTable);
-    await db.delete(_userPreferencesTable);
+    await db.transaction((txn) async {
+      await txn.delete(_meditationSessionsTable);
+      await txn.delete(_mediaItemsTable);
+      await txn.delete(_userPreferencesTable);
+    });
+    // 删除只是标记空闲页，重写文件后旧内容才真正消失
+    await db.execute('VACUUM');
   }
 
   static Future<void> closeDatabase() async {

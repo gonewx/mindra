@@ -49,7 +49,7 @@ keytool -genkey -v -keystore android/release-keystore.jks \
 storePassword=你的密钥库密码
 keyPassword=你的密钥密码
 keyAlias=mindra-key
-storeFile=release-keystore.jks
+storeFile=../release-keystore.jks
 ```
 
 ## 自动化发布（推荐）

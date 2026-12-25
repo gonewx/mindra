@@ -38,6 +38,23 @@ class AppLocalizations {
       'dialog_file_missing_hint':
           'The original file is missing. Choose the file again to restore playback.',
       'delete_success_message': 'Successfully deleted {count} item(s)',
+      'clear_all_data': 'Clear All Data',
+      'clear_all_data_message':
+          'This permanently deletes everything Mindra has saved on this device: meditation records and statistics, the media library and imported files, goals, reminders and settings.',
+      'clear_all_data_desktop_note':
+          'Your original audio and video files are not deleted.',
+      'clear_all_data_acknowledge': 'I understand this cannot be undone',
+      'clear_all_data_success': 'All data has been cleared',
+      'clear_all_data_failed':
+          'Some data could not be cleared. Please try again.',
+      'session_records': 'Meditation Records',
+      'session_records_view_all': 'View all',
+      'session_records_empty': 'No meditation records yet',
+      'session_records_load_failed': 'Could not load the records',
+      'session_records_delete_message':
+          'Delete this record of "{title}"? Its time is removed from your statistics. This action cannot be undone.',
+      'session_records_delete_failed':
+          'Could not delete the record. Please try again.',
       'about': 'About',
       'about_app': 'About App',
       'select_theme': 'Select Theme',
@@ -431,6 +448,20 @@ class AppLocalizations {
       'media_load_failed': '无法播放"{title}"，请检查文件或网络后重试',
       'dialog_file_missing_hint': '原文件已丢失，重新选择文件后即可继续播放。',
       'delete_success_message': '成功删除了 {count} 个项目',
+      'clear_all_data': '清除所有数据',
+      'clear_all_data_message':
+          '将永久删除 Mindra 保存在本机的全部内容：冥想记录和统计、素材库及已导入的文件、目标、提醒和各项设置。',
+      'clear_all_data_desktop_note': '您自己的原始音视频文件不会被删除。',
+      'clear_all_data_acknowledge': '我知道此操作无法撤销',
+      'clear_all_data_success': '所有数据已清除',
+      'clear_all_data_failed': '部分数据未能清除，请重试',
+      'session_records': '冥想记录',
+      'session_records_view_all': '查看全部',
+      'session_records_empty': '还没有冥想记录',
+      'session_records_load_failed': '记录加载失败',
+      'session_records_delete_message':
+          '确定要删除"{title}"的这条记录吗？对应的时长会从统计中扣除，此操作无法撤销。',
+      'session_records_delete_failed': '删除失败，请重试',
       'about': '关于',
       'about_app': '关于应用',
       'select_theme': '选择主题',
@@ -1344,6 +1375,23 @@ class AppLocalizations {
   String get recentSessionsMediaDeleted =>
       getString('recent_sessions_media_deleted');
   String get dialogFileMissingHint => getString('dialog_file_missing_hint');
+
+  String get clearAllData => getString('clear_all_data');
+  String get clearAllDataMessage => getString('clear_all_data_message');
+  String get clearAllDataDesktopNote =>
+      getString('clear_all_data_desktop_note');
+  String get clearAllDataAcknowledge => getString('clear_all_data_acknowledge');
+  String get clearAllDataSuccess => getString('clear_all_data_success');
+  String get clearAllDataFailed => getString('clear_all_data_failed');
+  String get sessionRecords => getString('session_records');
+  String get sessionRecordsViewAll => getString('session_records_view_all');
+  String get sessionRecordsEmpty => getString('session_records_empty');
+  String get sessionRecordsLoadFailed =>
+      getString('session_records_load_failed');
+  String get sessionRecordsDeleteFailed =>
+      getString('session_records_delete_failed');
+  String sessionRecordsDeleteMessage(String title) =>
+      getString('session_records_delete_message').replaceAll('{title}', title);
 
   String deleteMediaConfirmMessage(String title) =>
       getString('delete_media_confirm_message').replaceAll('{title}', title);

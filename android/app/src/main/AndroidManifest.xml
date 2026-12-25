@@ -3,19 +3,12 @@
     <uses-permission
         android:name="android.permission.INTERNET"/>
     <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"/>
-    <uses-permission
-        android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
-    <uses-permission
         android:name="android.permission.WAKE_LOCK"/>
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE"/>
     <!-- Audio permissions -->
     <uses-permission
         android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
-    <uses-permission
-        android:name="android.permission.RECORD_AUDIO"
-        android:required="false"/>
     <!-- Notification permissions for Android 13+ -->
     <uses-permission
         android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -28,17 +21,11 @@
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
 
-    <!-- Huawei specific permissions -->
-    <uses-permission
-        android:name="com.huawei.android.launcher.permission.CHANGE_BADGE"/>
-    <uses-permission
-        android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <application
         android:label="Mindra"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon"
         android:enableOnBackInvokedCallback="true"
-        android:requestLegacyExternalStorage="true"
         android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true"
         android:fullBackupContent="@xml/backup_rules"

@@ -116,22 +116,31 @@ jobs:
         sed -i "s/^version:.*/version: $VERSION+${{ github.run_number }}/" pubspec.yaml
         echo "Updated version to: $VERSION+${{ github.run_number }}"
         
-    - name: Setup Android signing (if secrets available)
+    # 缺少密钥时直接失败：debug 签名每台机器都不同，用户装上后无法覆盖升级
+    - name: Setup Android signing
+      env:
+        KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       run: |
-        if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ] && [ -n "${{ secrets.ANDROID_STORE_PASSWORD }}" ]; then
-          echo "Setting up Android signing with secrets"
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/release-keystore.jks
-          cat > android/key.properties << EOF
-        storePassword=${{ secrets.ANDROID_STORE_PASSWORD }}
-        keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
-        keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
-        storeFile=release-keystore.jks
-        EOF
-        else
-          echo "No Android signing secrets found, will use debug signing"
-          echo "Creating empty key.properties to trigger fallback"
-          touch android/key.properties
+        missing=""
+        [ -n "$KEYSTORE_BASE64" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
+        [ -n "$STORE_PASSWORD" ] || missing="$missing ANDROID_STORE_PASSWORD"
+        [ -n "$KEY_PASSWORD" ] || missing="$missing ANDROID_KEY_PASSWORD"
+        [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
+        if [ -n "$missing" ]; then
+          echo "::error::缺少 Android 签名 Secrets:$missing（配置方法见 docs/github_release_guide_ZH.md）"
+          exit 1
         fi
+        printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/release-keystore.jks
+        # storeFile 相对 android/app/ 解析
+        {
+          printf 'storePassword=%s\n' "$STORE_PASSWORD"
+          printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+          printf 'keyAlias=%s\n' "$KEY_ALIAS"
+          printf 'storeFile=../release-keystore.jks\n'
+        } > android/key.properties
         
     - name: Build AAB
       run: flutter build appbundle --release
@@ -180,7 +189,8 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y libgtk-3-dev libglib2.0-dev ninja-build cmake \
-                                libunwind-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+                                libunwind-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+                                libsqlite3-0
         
     - name: Install AppImage tools
       run: |
@@ -217,7 +227,11 @@ jobs:
     name: Create GitHub Release
     runs-on: ubuntu-22.04
     needs: [prepare, build_android, build_linux]
-    if: always() && (needs.build_android.result == 'success' || needs.build_linux.result == 'success')
+    # 未选择的平台是 skipped；任何一个平台构建失败都不发布，避免 Release 缺少安装包
+    if: >-
+      !cancelled() &&
+      needs.build_android.result != 'failure' && needs.build_linux.result != 'failure' &&
+      (needs.build_android.result == 'success' || needs.build_linux.result == 'success')
     permissions:
       contents: write
       
@@ -257,8 +271,8 @@ jobs:
         
         ### 说明
         - 所有构建产物仅供测试和分发使用
-        - Android 应用使用 debug 签名（如需生产发布，请手动签名）
-        - Linux 仅提供 AppImage 格式，自包含无依赖，兼容性最佳
+        - Android 应用使用正式签名，后续版本可直接覆盖安装；v0.5.8 及更早的 GitHub 安装包签名不同，需要卸载后重装，本机数据会丢失
+        - Linux 仅提供 AppImage 格式，已内置 SQLite；需要系统提供 GTK 3 和 GStreamer
         
         ### 更新内容
         请查看 CHANGELOG.md 获取详细更新内容。

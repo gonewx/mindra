@@ -6,6 +6,7 @@ import '../../../../core/database/web_storage_helper.dart';
 import '../../domain/entities/meditation_session.dart';
 import '../../../media/domain/entities/media_item.dart';
 import 'dart:async';
+import 'meditation_statistics_service.dart';
 
 class MeditationSessionManager {
   static const Uuid _uuid = Uuid();
@@ -353,6 +354,39 @@ class MeditationSessionManager {
   /// 清理会话状态（用于测试或重置）
   static void clearSession() {
     _clearSessionState();
+  }
+
+  /// 删除一条已结束的冥想记录，时长和次数从各处统计里一并扣除。
+  static Future<void> deleteSession(MeditationSession session) async {
+    if (session.id == _currentSession?.id) {
+      throw StateError('Cannot delete the session in progress');
+    }
+    // 等排队中的保存写完，避免删除后又被写回来
+    await _writeQueue;
+    if (kIsWeb) {
+      await WebStorageHelper.deleteMeditationSession(session.id);
+    } else {
+      await DatabaseHelper.deleteMeditationSession(session.id);
+    }
+    await MeditationStatisticsService.removeFromLegacyStats(session);
+
+    if (_currentMeditationDate == _dayOf(session.startTime)) {
+      _dailyBaseDuration = max(0, _dailyBaseDuration - session.actualDuration);
+      _dailySessionCount = max(0, _dailySessionCount - 1);
+      _notifyDailyStatsUpdate();
+    }
+    _dataUpdateController.add(null);
+  }
+
+  /// 丢弃进行中的会话和当天累计，并等排队中的写库完成（清除所有数据前调用）
+  static Future<void> discardAll() async {
+    _clearSessionState();
+    _currentMeditationDate = null;
+    _dailyBaseDuration = 0;
+    _dailySessionCount = 0;
+    _dailyMediaIds.clear();
+    _dailySoundEffects.clear();
+    await _writeQueue;
   }
 
   /// 内部清理会话状态

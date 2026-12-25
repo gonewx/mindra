@@ -93,6 +93,17 @@ create_appimage() {
     log_info "复制应用文件..."
     cp -r "$build_dir"/* "$appdir/usr/lib/"
     
+    # 应用按 libsqlite3.so 这个名字加载 SQLite，而普通用户的系统里只有
+    # libsqlite3.so.0（不带后缀的文件属于开发包），所以随包带上
+    local sqlite_lib
+    sqlite_lib=$(PATH="$PATH:/sbin:/usr/sbin" ldconfig -p | awk '/libsqlite3\.so\.0 .*x86-64/ {print $NF; exit}')
+    if [ -z "$sqlite_lib" ]; then
+        log_error "未找到 libsqlite3.so.0，请先安装 libsqlite3-0（Debian/Ubuntu）或 sqlite（Fedora/Arch）"
+        exit 1
+    fi
+    cp -L "$sqlite_lib" "$appdir/usr/lib/libsqlite3.so"
+    log_success "已内置 SQLite: $sqlite_lib"
+    
     # 创建启动脚本
     log_info "创建启动脚本..."
     cat > "$appdir/AppRun" << 'EOF'

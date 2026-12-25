@@ -989,6 +989,8 @@ class GlobalPlayerService extends ChangeNotifier {
   }
 
   Future<void> _saveLastPlayedPosition() async {
+    if (_currentMedia == null) return;
+
     try {
       final positionString = _currentPosition.toString();
       if (kIsWeb) {
@@ -1423,6 +1425,37 @@ class GlobalPlayerService extends ChangeNotifier {
 
     // 停止所有活跃的会话
     await _endListening();
+  }
+
+  /// 停止播放并忘掉当前素材和播放列表（清除所有数据时调用）
+  Future<void> reset() async {
+    cancelSleepTimer();
+    _stopBackgroundCompletionWatchdog();
+    try {
+      // 正在加载的素材会在完成时写入“上次播放”，等它结束
+      await _pendingLoad?.timeout(const Duration(seconds: 5));
+    } catch (e) {
+      debugPrint('Ignoring pending load during reset: $e');
+    }
+    _wasUserInitiatedPause = true;
+    _isStopped = true;
+    await _endListening();
+
+    _currentMedia = null;
+    _mediaItems = [];
+    _shuffledItems = [];
+    _currentIndex = 0;
+    _isFavorited = false;
+    _isMediaReady = false;
+    if (_isInitialized) await _audioPlayer.stop();
+    await _soundEffectsPlayer.resetSettings();
+    AudioFocusManager().notifyMainAudioStopped();
+
+    _isPlaying = false;
+    _currentPosition = 0.0;
+    _totalDuration = 0.0;
+    _playerState = MindraPlayerState.stopped;
+    notifyListeners();
   }
 
   Future<void> _restoreSoundEffects() async {

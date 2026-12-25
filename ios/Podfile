@@ -39,5 +39,15 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
+
+    # 应用不录音：编译时去掉 audio_session 的麦克风代码，
+    # 否则 App Store 会要求提供麦克风用途说明
+    next unless target.name == 'audio_session'
+
+    target.build_configurations.each do |config|
+      definitions = config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] || ['$(inherited)']
+      config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] =
+        Array(definitions) + ['AUDIO_SESSION_MICROPHONE=0']
+    end
   end
 end

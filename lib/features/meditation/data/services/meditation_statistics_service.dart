@@ -369,6 +369,58 @@ class MeditationStatisticsService {
     return result;
   }
 
+  /// 删除 [session] 后，从旧版每日累计里扣掉它的时长。
+  /// 否则差额会把刚删除的时长又补回总数；当天记录删光后整份累计一起删除。
+  static Future<void> removeFromLegacyStats(MeditationSession session) async {
+    final day = _getDateKey(session.startTime);
+    final key = '$_legacyDailyStatsPrefix$day';
+    final value = kIsWeb
+        ? await WebStorageHelper.getPreference(key)
+        : await DatabaseHelper.getPreference(key);
+    if (value == null || value.isEmpty) return;
+
+    final DailyMeditationStats stats;
+    try {
+      stats = DailyMeditationStats.fromJson(value);
+    } catch (e) {
+      debugPrint('Error parsing legacy daily stats $key: $e');
+      return;
+    }
+    final sessions = kIsWeb
+        ? await WebStorageHelper.getAllMeditationSessions()
+        : (await DatabaseHelper.getAllMeditationSessions())
+              .map(MeditationSession.fromMap)
+              .toList();
+    final remaining = stats.totalDurationSeconds - session.actualDuration;
+    final hasOthers = sessions.any(
+      (s) => s.actualDuration > 0 && _getDateKey(s.startTime) == day,
+    );
+
+    // 升级后才产生的会话没有计入这份累计
+    if (hasOthers && session.startTime.isAfter(stats.lastUpdated)) return;
+    if (!hasOthers || remaining <= 0) {
+      if (kIsWeb) {
+        await WebStorageHelper.setPreference(key, '');
+      } else {
+        await DatabaseHelper.deletePreference(key);
+      }
+      return;
+    }
+    final updated = DailyMeditationStats(
+      date: stats.date,
+      totalDurationSeconds: remaining,
+      sessionCount: stats.sessionCount,
+      mediaIds: stats.mediaIds,
+      soundEffects: stats.soundEffects,
+      lastUpdated: stats.lastUpdated,
+    ).toJson();
+    if (kIsWeb) {
+      await WebStorageHelper.setPreference(key, updated);
+    } else {
+      await DatabaseHelper.setPreference(key, updated);
+    }
+  }
+
   /// 刷新统计数据缓存
   static Future<void> refreshStatistics() async {
     try {

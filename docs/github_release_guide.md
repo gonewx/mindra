@@ -50,7 +50,7 @@ Create `android/key.properties` file:
 storePassword=your-keystore-password
 keyPassword=your-key-password
 keyAlias=mindra-key
-storeFile=release-keystore.jks
+storeFile=../release-keystore.jks
 ```
 
 ## Automated Release (Recommended)

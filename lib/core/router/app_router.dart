@@ -7,6 +7,7 @@ import '../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../features/media/presentation/pages/media_library_page.dart';
 import '../../features/player/presentation/pages/player_page.dart';
 import '../../features/meditation/presentation/pages/meditation_history_page.dart';
+import '../../features/meditation/presentation/pages/session_records_page.dart';
 import '../../features/settings/presentation/pages/settings_page.dart';
 import '../../features/settings/presentation/pages/privacy_policy_page.dart';
 import '../../features/media/presentation/bloc/media_bloc.dart';
@@ -23,6 +24,7 @@ class AppRouter {
   static const String mediaLibrary = '/media';
   static const String player = '/player';
   static const String meditationHistory = '/meditation-history';
+  static const String sessionRecords = '/meditation-history/records';
   static const String settings = '/settings';
   static const String privacyPolicy = '/settings/privacy-policy';
 
@@ -93,6 +95,16 @@ class AppRouter {
               key: state.pageKey,
               child: const MeditationHistoryPage(),
             ),
+            routes: [
+              GoRoute(
+                path: 'records',
+                name: 'session-records',
+                pageBuilder: (context, state) => NoTransitionPage<void>(
+                  key: state.pageKey,
+                  child: const SessionRecordsPage(),
+                ),
+              ),
+            ],
           ),
           GoRoute(
             path: settings,
