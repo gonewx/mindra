@@ -8,6 +8,7 @@ import '../../../../features/meditation/data/services/meditation_statistics_serv
 import '../../../../features/meditation/domain/entities/meditation_statistics.dart';
 import '../../../../features/meditation/data/services/meditation_session_manager.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/app_theme.dart';
 
 class DailyGoalCard extends StatefulWidget {
   final double? cardPadding; // 卡片内边距控制
@@ -220,7 +221,7 @@ class _DailyGoalCardState extends State<DailyGoalCard> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [theme.colorScheme.primary, theme.colorScheme.secondary],
+            colors: AppTheme.brandGradient(theme),
           ),
           borderRadius: BorderRadius.circular(effectiveBorderRadius), // 可配置的圆角
           boxShadow: [

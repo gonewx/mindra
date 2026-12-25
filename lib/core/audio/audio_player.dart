@@ -318,7 +318,7 @@ class MindraAudioPlayer {
 
       // 提供更友好的错误信息，但不做平台特殊处理
       if (e.toString().contains('gst-resource-error')) {
-        throw Exception('网络音频播放失败，请检查网络连接或尝试下载到本地播放');
+        throw Exception('Network audio playback failed');
       }
       rethrow;
     }

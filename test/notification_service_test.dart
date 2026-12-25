@@ -38,7 +38,10 @@ void main() {
 
     test('should create notification details', () {
       // 测试创建通知详情
-      final details = notificationService.createMeditationReminderDetails();
+      final details = notificationService.createMeditationReminderDetails(
+        channelName: 'name',
+        channelDescription: 'description',
+      );
       expect(details, isNotNull);
       expect(details.android, isNotNull);
       expect(details.iOS, isNotNull);

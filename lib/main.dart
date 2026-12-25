@@ -10,6 +10,7 @@ import 'dart:async';
 import 'core/theme/theme_provider.dart';
 import 'core/router/app_router.dart';
 import 'core/di/injection_container.dart';
+import 'core/database/database_backup.dart';
 import 'core/database/database_helper.dart';
 import 'core/database/database_health_checker.dart';
 import 'core/database/database_connection_manager.dart';
@@ -36,16 +37,26 @@ set audioHandler(MindraAudioHandler handler) => _audioHandler = handler;
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  Locale? savedLocale;
+  try {
+    savedLocale = await ThemeProvider.loadSavedLocale();
+  } catch (e) {
+    debugPrint('Failed to load saved locale: $e');
+  }
+  final locale = savedLocale ?? const Locale('zh', 'CN');
+
   // 初始化 AudioService 和 AudioHandler
   try {
     _audioHandler = await AudioService.init(
-      builder: () => MindraAudioHandler(),
-      config: const AudioServiceConfig(
+      builder: () => MindraAudioHandler(locale),
+      config: AudioServiceConfig(
         androidNotificationChannelId: 'com.gonewx.mindra.app.channel.audio',
-        androidNotificationChannelName: 'Mindra 冥想音频播放',
+        androidNotificationChannelName: AppLocalizations.forLocale(
+          locale,
+        ).playbackChannelName,
         androidNotificationOngoing: false,
         androidNotificationIcon: 'drawable/ic_notification',
-        notificationColor: Color(0xFF6366F1), // 设置通知颜色，系统会用此颜色tint图标
+        notificationColor: const Color(0xFF6366F1), // 设置通知颜色，系统会用此颜色tint图标
         androidShowNotificationBadge: true,
         // 暂停或播完后释放前台服务和唤醒锁，通知仍保留，可以从那里继续播放。
         // 自动切歌时不会触发，见 MindraAudioHandler.beginTrackSwitch
@@ -63,7 +74,7 @@ void main() async {
   } catch (e) {
     debugPrint('Failed to initialize AudioService: $e');
     // 创建一个默认实例以防止崩溃
-    _audioHandler = MindraAudioHandler();
+    _audioHandler = MindraAudioHandler(locale);
   }
 
   // 启动应用
@@ -159,6 +170,7 @@ class _MindraAppState extends State<MindraApp> with WidgetsBindingObserver {
       } else {
         // 执行数据完整性验证
         await _validateDataIntegrity();
+        await DatabaseBackup.createDaily(await DatabaseHelper.database);
       }
 
       // 重新启动连接监控
@@ -186,16 +198,9 @@ class _MindraAppState extends State<MindraApp> with WidgetsBindingObserver {
 
       debugPrint('Database recovery successful');
     } catch (e) {
-      debugPrint('Database recovery failed, trying backup restore: $e');
-
-      // 尝试从备份恢复
-      final restoreSuccess = await DatabaseHelper.restoreFromBackup();
-      if (!restoreSuccess) {
-        debugPrint(
-          'Backup restore also failed, database may need manual intervention',
-        );
-        throw Exception('Database recovery completely failed');
-      }
+      // 重新打开时已经检查过文件并尝试过备份，走到这里说明确实打不开
+      debugPrint('Database recovery failed: $e');
+      rethrow;
     }
   }
 
@@ -259,6 +264,9 @@ class _MindraAppState extends State<MindraApp> with WidgetsBindingObserver {
 
   Future<void> _initializeTheme() async {
     await _themeProvider.initialize();
+    void syncLocale() => audioHandler.setLocale(_themeProvider.locale);
+    syncLocale();
+    _themeProvider.addListener(syncLocale);
     debugPrint('Theme initialized');
   }
 
@@ -336,6 +344,8 @@ class _MindraAppState extends State<MindraApp> with WidgetsBindingObserver {
 
         debugPrint('Database services initialized successfully');
 
+        _showDatabaseRecovery();
+        await DatabaseBackup.createDaily(db);
         await _migrateLegacyMediaFiles();
 
         // 启动简化的连接监控（仅Android平台）
@@ -377,6 +387,32 @@ class _MindraAppState extends State<MindraApp> with WidgetsBindingObserver {
     } catch (e) {
       debugPrint('Legacy media file migration failed: $e');
     }
+  }
+
+  /// 数据库损坏并恢复过时告诉用户，否则记录变少会让人困惑
+  void _showDatabaseRecovery() {
+    final messenger = _scaffoldMessengerKey.currentState;
+    final recovery = DatabaseBackup.recovery.value;
+    if (messenger == null || recovery == null) return;
+    final l10n = AppLocalizations.of(messenger.context);
+    if (l10n == null) return;
+    DatabaseBackup.recovery.value = null;
+    final time = recovery.restoredFrom;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          time == null
+              ? l10n.databaseLost
+              : l10n.databaseRestored(
+                  MaterialLocalizations.of(
+                    messenger.context,
+                  ).formatMediumDate(time),
+                ),
+        ),
+        duration: const Duration(seconds: 10),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   /// 素材加载失败时统一提示，无论用户当前在哪个页面

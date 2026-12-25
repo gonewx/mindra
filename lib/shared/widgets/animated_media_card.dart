@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_theme.dart';
+
 class AnimatedMediaCard extends StatefulWidget {
   final String title;
   final String duration;
@@ -75,38 +77,38 @@ class _AnimatedMediaCardState extends State<AnimatedMediaCard>
     }
   }
 
-  // 根据分类获取图标和颜色的通用方法
+  static bool _matches(String category, List<String> words) =>
+      words.any(category.contains);
+
+  // 根据分类获取图标和颜色的通用方法。传入的是界面语言的分类名
   (IconData, List<Color>) _getIconAndColors(BuildContext context) {
     final category = widget.category.toLowerCase();
     final theme = Theme.of(context);
 
-    if (category.contains('睡前') || category.contains('睡眠')) {
+    if (_matches(category, ['睡前', '睡眠', 'bedtime', 'sleep'])) {
       return (
         Icons.bedtime,
         [const Color(0xFF6B73FF), const Color(0xFF9B59B6)],
       );
-    } else if (category.contains('专注') || category.contains('工作')) {
+    } else if (_matches(category, ['专注', '工作', 'focus', 'work'])) {
       return (
         Icons.psychology,
         [const Color(0xFF3498DB), const Color(0xFF2980B9)],
       );
-    } else if (category.contains('放松') || category.contains('减压')) {
+    } else if (_matches(category, ['放松', '减压', 'relax'])) {
       return (Icons.spa, [const Color(0xFF2ECC71), const Color(0xFF27AE60)]);
-    } else if (category.contains('自然') || category.contains('音效')) {
+    } else if (_matches(category, ['自然', '音效', 'nature', 'sound'])) {
       return (Icons.nature, [const Color(0xFF16A085), const Color(0xFF1ABC9C)]);
-    } else if (category.contains('冥想') || category.contains('正念')) {
+    } else if (_matches(category, ['冥想', '正念', 'meditation', 'mindful'])) {
       return (
         Icons.self_improvement,
         [const Color(0xFFE67E22), const Color(0xFFD35400)],
       );
-    } else if (category.contains('呼吸')) {
+    } else if (_matches(category, ['呼吸', 'breath'])) {
       return (Icons.air, [const Color(0xFF9B59B6), const Color(0xFF8E44AD)]);
     } else {
       // 默认音乐图标
-      return (
-        Icons.music_note,
-        [theme.colorScheme.primary, theme.colorScheme.secondary],
-      );
+      return (Icons.music_note, AppTheme.brandGradient(theme));
     }
   }
 
@@ -276,7 +278,9 @@ class _AnimatedMediaCardState extends State<AnimatedMediaCard>
                                           .textTheme
                                           .labelSmall
                                           ?.copyWith(
-                                            color: Colors.white,
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onSecondary,
                                             fontSize: categoryFontSize,
                                             fontWeight: FontWeight.w500,
                                           ),

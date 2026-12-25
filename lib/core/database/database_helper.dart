@@ -5,6 +5,7 @@ import 'package:path/path.dart';
 import 'dart:io';
 import 'dart:async';
 import '../constants/app_constants.dart';
+import 'database_backup.dart';
 
 /// DatabaseHelper - 数据库操作的静态辅助类
 /// 现在主要作为DatabaseManager的代理，保持向后兼容性
@@ -242,18 +243,8 @@ class DatabaseHelper {
       final path = await _getDatabasePath();
       debugPrint('Attempting to initialize database at: $path');
 
-      // 检查文件是否存在且不为空
-      final dbFile = File(path);
-      if (await dbFile.exists()) {
-        final fileSize = await dbFile.length();
-        debugPrint('Existing database file found, size: $fileSize bytes');
-
-        // 只删除明显损坏的空文件
-        if (fileSize == 0) {
-          debugPrint('Database file is empty, removing...');
-          await dbFile.delete();
-        }
-      }
+      // 损坏的文件先留存，再用备份恢复
+      await DatabaseBackup.recoverIfNeeded(path);
 
       // 打开数据库
       final database = await databaseFactory.openDatabase(
@@ -588,87 +579,6 @@ class DatabaseHelper {
     debugPrint('Database reinitialization completed');
   }
 
-  /// 创建数据库备份
-  static Future<bool> createBackup() async {
-    try {
-      final db = await database;
-      final dbPath = db.path;
-
-      if (kIsWeb) {
-        debugPrint('Backup not supported on web platform');
-        return false;
-      }
-
-      final dbFile = File(dbPath);
-      if (!await dbFile.exists()) {
-        debugPrint('Database file does not exist, cannot create backup');
-        return false;
-      }
-
-      final backupPath =
-          '$dbPath.backup.${DateTime.now().millisecondsSinceEpoch}';
-      await dbFile.copy(backupPath);
-
-      debugPrint('Database backup created: $backupPath');
-      return true;
-    } catch (e) {
-      debugPrint('Failed to create database backup: $e');
-      return false;
-    }
-  }
-
-  /// 尝试从备份恢复数据库
-  static Future<bool> restoreFromBackup() async {
-    try {
-      if (kIsWeb) {
-        debugPrint('Backup restore not supported on web platform');
-        return false;
-      }
-
-      final db = await database;
-      final dbPath = db.path;
-      final dbDir = Directory(dirname(dbPath));
-
-      // 查找最新的备份文件
-      final backupFiles = await dbDir
-          .list()
-          .where((entity) => entity.path.contains('.backup.'))
-          .cast<File>()
-          .toList();
-
-      if (backupFiles.isEmpty) {
-        debugPrint('No backup files found');
-        return false;
-      }
-
-      // 按修改时间排序，选择最新的备份
-      backupFiles.sort((a, b) {
-        final aStat = a.statSync();
-        final bStat = b.statSync();
-        return bStat.modified.compareTo(aStat.modified);
-      });
-
-      final latestBackup = backupFiles.first;
-      debugPrint('Restoring from backup: ${latestBackup.path}');
-
-      // 关闭当前数据库连接
-      await _database!.close();
-      _database = null;
-
-      // 用备份文件替换当前数据库文件
-      await latestBackup.copy(dbPath);
-
-      // 重新初始化数据库
-      await database;
-
-      debugPrint('Database restored from backup successfully');
-      return true;
-    } catch (e) {
-      debugPrint('Failed to restore database from backup: $e');
-      return false;
-    }
-  }
-
   /// 获取数据库调试信息 - 符合Android标准实践
   static Future<Map<String, dynamic>> getDatabaseDebugInfo() async {
     try {
@@ -999,6 +909,7 @@ class DatabaseHelper {
   static Future<void> deleteMeditationSession(String id) async {
     final db = await database;
     await db.delete(_meditationSessionsTable, where: 'id = ?', whereArgs: [id]);
+    await DatabaseBackup.replaceAll(db);
   }
 
   // User Preferences operations
@@ -1050,6 +961,7 @@ class DatabaseHelper {
     });
     // 删除只是标记空闲页，重写文件后旧内容才真正消失
     await db.execute('VACUUM');
+    await DatabaseBackup.deleteAll(db.path);
   }
 
   static Future<void> closeDatabase() async {

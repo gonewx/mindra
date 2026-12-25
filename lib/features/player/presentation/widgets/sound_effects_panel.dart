@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/sound_effects_player.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/app_theme.dart';
 
 class SoundEffectsPanel extends StatefulWidget {
   const SoundEffectsPanel({super.key});
@@ -288,7 +289,7 @@ class _SoundEffectsPanelState extends State<SoundEffectsPanel> {
                 onPressed: _confirmSettings,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF32B8C6),
-                  foregroundColor: Colors.white,
+                  foregroundColor: AppTheme.darkOnPrimary,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
@@ -399,7 +400,7 @@ class _SoundEffectButton extends StatelessWidget {
               Icon(
                 icon,
                 color: isSelected
-                    ? Colors.white
+                    ? AppTheme.darkOnPrimary
                     : (isDark ? Colors.white70 : Colors.grey[600]),
                 size: 20,
               ),
@@ -409,7 +410,7 @@ class _SoundEffectButton extends StatelessWidget {
                   name,
                   style: TextStyle(
                     color: isSelected
-                        ? Colors.white
+                        ? AppTheme.darkOnPrimary
                         : (isDark ? Colors.white70 : Colors.grey[600]),
                     fontSize: 12,
                     fontWeight: FontWeight.w500,

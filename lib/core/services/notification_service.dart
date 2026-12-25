@@ -203,8 +203,8 @@ class NotificationService {
   NotificationDetails createMeditationReminderDetails({
     bool enableSound = true,
     bool enableVibration = true,
-    String channelName = '冥想提醒',
-    String channelDescription = '按设定时间提醒您冥想',
+    required String channelName,
+    required String channelDescription,
   }) {
     // Android 8 起，声音和振动在渠道创建后就不能再改，所以每种组合各用一个渠道
     final channelId = [

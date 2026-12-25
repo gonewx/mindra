@@ -11,6 +11,7 @@ import '../../../../core/constants/media_category.dart';
 import '../../../../core/audio/audio_player.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/storage/media_file_store.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/web_link.dart';
 
 class AddMediaDialog extends StatefulWidget {
@@ -128,6 +129,8 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    // 选中项和主按钮上的文字：深色主题的底色较浅，配深色字
+    final onAccent = isDark ? AppTheme.darkOnPrimary : Colors.white;
     final l10n = AppLocalizations.of(context)!;
 
     return Dialog(
@@ -250,7 +253,7 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
                                       Icon(
                                         Icons.file_upload_outlined,
                                         color: _isFromFile
-                                            ? Colors.white
+                                            ? onAccent
                                             : (isDark
                                                   ? Colors.white70
                                                   : theme
@@ -265,7 +268,7 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
                                           style: theme.textTheme.bodyMedium
                                               ?.copyWith(
                                                 color: _isFromFile
-                                                    ? Colors.white
+                                                    ? onAccent
                                                     : (isDark
                                                           ? Colors.white70
                                                           : theme
@@ -320,7 +323,7 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
                                       Icon(
                                         Icons.link,
                                         color: !_isFromFile
-                                            ? Colors.white
+                                            ? onAccent
                                             : (isDark
                                                   ? Colors.white70
                                                   : theme
@@ -335,7 +338,7 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
                                           style: theme.textTheme.bodyMedium
                                               ?.copyWith(
                                                 color: !_isFromFile
-                                                    ? Colors.white
+                                                    ? onAccent
                                                     : (isDark
                                                           ? Colors.white70
                                                           : theme
@@ -940,7 +943,7 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
                         backgroundColor: isDark
                             ? const Color(0xFF32B8C6)
                             : theme.colorScheme.primary,
-                        foregroundColor: Colors.white,
+                        foregroundColor: onAccent,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),

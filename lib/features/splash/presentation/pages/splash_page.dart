@@ -44,12 +44,12 @@ class _SplashPageState extends State<SplashPage> {
                 ? [
                     AppTheme.darkBackground,
                     AppTheme.darkSurface,
-                    AppTheme.darkPrimaryColor,
+                    AppTheme.deepBlue,
                   ]
                 : [
                     AppTheme.primaryColor,
                     const Color(0xFF3B4A9A),
-                    AppTheme.darkPrimaryColor,
+                    AppTheme.deepBlue,
                   ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,

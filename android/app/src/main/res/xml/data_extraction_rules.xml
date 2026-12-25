@@ -3,5 +3,7 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="media/"/>
+        <!-- 数据库的本机备份副本，云端有数据库本身就够了 -->
+        <exclude domain="root" path="databases/backups/"/>
     </cloud-backup>
 </data-extraction-rules>

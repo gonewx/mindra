@@ -15,6 +15,7 @@ import '../../../../features/media/presentation/bloc/media_event.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/constants/media_category.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../shared/widgets/timer_dialog.dart';
 
 class PlayerPage extends StatefulWidget {
@@ -32,7 +33,8 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _sessionCompleteTimer;
 
   // Media data getters that use the global service
-  String get _title => _playerService.title;
+  String get _title =>
+      _currentMedia?.title ?? AppLocalizations.of(context)!.playerNoMedia;
   bool get _isPlaying => _playerService.isPlaying;
   bool get _isFavorited => _playerService.isFavorited;
   bool get _isShuffled => _playerService.isShuffled;
@@ -97,9 +99,9 @@ class _PlayerPageState extends State<PlayerPage> {
         // 显示更友好的错误信息
         String errorMessage;
         if (e.toString().contains('audio player')) {
-          errorMessage = '音频播放器初始化失败，请重试';
+          errorMessage = localizations.playerAudioInitFailed;
         } else if (e.toString().contains('media')) {
-          errorMessage = '加载媒体文件失败，请检查文件是否存在';
+          errorMessage = localizations.playerMediaLoadFailed;
         } else {
           errorMessage = localizations.playerInitializationFailed(e.toString());
         }
@@ -114,7 +116,7 @@ class _PlayerPageState extends State<PlayerPage> {
               borderRadius: BorderRadius.circular(12),
             ),
             action: SnackBarAction(
-              label: '重试',
+              label: localizations.actionRetry,
               onPressed: () {
                 // 重新初始化
                 _initializePlayer();
@@ -193,7 +195,7 @@ class _PlayerPageState extends State<PlayerPage> {
       gradientColors = [const Color(0xFF9B59B6), const Color(0xFF8E44AD)];
     } else {
       iconData = Icons.music_note;
-      gradientColors = [theme.colorScheme.primary, theme.colorScheme.secondary];
+      gradientColors = AppTheme.brandGradient(theme);
     }
 
     return Container(

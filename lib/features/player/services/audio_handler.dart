@@ -1,6 +1,8 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:async';
+import 'dart:ui' show Locale;
+import '../../../core/localization/app_localizations.dart';
 import '../../media/domain/entities/media_item.dart' as mindra;
 
 /// 处理系统媒体控制的AudioHandler实现
@@ -18,8 +20,20 @@ class MindraAudioHandler extends BaseAudioHandler
   // 回调函数，用于通知外部控制器
   Function(String action)? _onSystemControlCallback;
 
-  MindraAudioHandler() {
-    // 不在构造函数中广播状态，等待媒体加载
+  AppLocalizations _l10n;
+
+  // 不在构造函数中广播状态，等待媒体加载
+  MindraAudioHandler([Locale locale = const Locale('zh', 'CN')])
+    : _l10n = AppLocalizations.forLocale(locale);
+
+  /// 应用语言改变后，系统通知和锁屏上的文字跟着更新
+  void setLocale(Locale locale) {
+    if (locale == _l10n.locale) return;
+    _l10n = AppLocalizations.forLocale(locale);
+    final current = mediaItem.value;
+    if (current == null) return;
+    mediaItem.add(current.copyWith(artist: _l10n.notificationArtist));
+    _broadcastState();
   }
 
   // 设置系统控制回调
@@ -86,7 +100,9 @@ class MindraAudioHandler extends BaseAudioHandler
       // 收藏按钮
       MediaControl.custom(
         androidIcon: favoriteIcon,
-        label: _isFavorited ? '取消收藏' : '收藏',
+        label: _isFavorited
+            ? _l10n.notificationUnfavorite
+            : _l10n.notificationFavorite,
         name: 'favorite',
       ),
       MediaControl.skipToPrevious,
@@ -106,7 +122,7 @@ class MindraAudioHandler extends BaseAudioHandler
         id: media.id,
         album: media.category.name,
         title: media.title,
-        artist: '正念冥想',
+        artist: _l10n.notificationArtist,
         duration: Duration(seconds: media.duration),
         artUri: Uri.parse(
           'android.resource://com.gonewx.mindra.app/mipmap/launcher_icon',
@@ -212,7 +228,7 @@ class MindraAudioHandler extends BaseAudioHandler
         id: _currentMindraMedia!.id,
         album: _currentMindraMedia!.category.name,
         title: _currentMindraMedia!.title,
-        artist: '正念冥想',
+        artist: _l10n.notificationArtist,
         duration: duration, // 使用最新的时长
         artUri: Uri.parse(
           'android.resource://com.gonewx.mindra.app/mipmap/launcher_icon',

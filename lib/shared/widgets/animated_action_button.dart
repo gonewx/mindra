@@ -177,7 +177,7 @@ class _AnimatedActionButtonState extends State<AnimatedActionButton>
                         widget.icon,
                         size: 34,
                         color: widget.isPrimary
-                            ? Colors.white
+                            ? theme.colorScheme.onPrimary
                             : theme.colorScheme.primary,
                       ),
                     ),
@@ -187,7 +187,7 @@ class _AnimatedActionButtonState extends State<AnimatedActionButton>
                         widget.label,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: widget.isPrimary
-                              ? Colors.white
+                              ? theme.colorScheme.onPrimary
                               : theme.colorScheme.onSurface,
                           fontWeight: FontWeight
                               .w500, // --font-weight-medium: 500 匹配原型按钮

@@ -264,6 +264,8 @@ void main() {
               .createMeditationReminderDetails(
                 enableSound: sound,
                 enableVibration: vibration,
+                channelName: 'name',
+                channelDescription: 'description',
               )
               .android!
               .channelId,

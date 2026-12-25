@@ -56,10 +56,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      theme.colorScheme.primary,
-                      theme.colorScheme.secondary,
-                    ],
+                    colors: AppTheme.brandGradient(theme),
                   ),
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [

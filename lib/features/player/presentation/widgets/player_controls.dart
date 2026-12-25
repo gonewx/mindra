@@ -268,6 +268,7 @@ class _AnimatedPlayButtonState extends State<_AnimatedPlayButton>
   }
 
   Widget _buildButtonContent() {
+    final color = Theme.of(context).colorScheme.onPrimary;
     final isLoading =
         widget.playerState == MindraPlayerState.loading ||
         widget.playerState == MindraPlayerState.buffering;
@@ -279,7 +280,7 @@ class _AnimatedPlayButtonState extends State<_AnimatedPlayButton>
         builder: (context, child) {
           return Transform.rotate(
             angle: (_rotationAnimation?.value ?? 0.0) * 2 * 3.14159,
-            child: const Icon(Icons.refresh, color: Colors.white, size: 36),
+            child: Icon(Icons.refresh, color: color, size: 36),
           );
         },
       );
@@ -292,7 +293,7 @@ class _AnimatedPlayButtonState extends State<_AnimatedPlayButton>
 
       return Icon(
         shouldShowPlayIcon ? Icons.play_arrow : Icons.pause,
-        color: Colors.white,
+        color: color,
         size: 36,
       );
     }

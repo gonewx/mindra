@@ -7,10 +7,12 @@ class AppTheme {
   static const Color secondaryColor = Color(0xFF00B894); // Mint green
   static const Color accentColor = Color(0xFFFFA94D); // Orange accent
 
-  // Dark Theme Colors (--app-primary: #4C63D2)
-  static const Color darkPrimaryColor = Color(
-    0xFF4C63D2,
-  ); // Lighter blue for dark mode
+  // 深色主题的主色，在卡片底色上的对比度为 4.95:1
+  static const Color darkPrimaryColor = Color(0xFF93A2F0);
+  // 主色较浅，压在上面的文字和图标要用深色
+  static const Color darkOnPrimary = Color(0xFF1A202C);
+  // 渐变底色专用：上面固定配白字，不能用较浅的主色
+  static const Color deepBlue = Color(0xFF4C63D2);
   static const Color darkSecondaryColor = Color(
     0xFF00D2A3,
   ); // Lighter mint for dark mode
@@ -62,6 +64,12 @@ class AppTheme {
   static const Color natureBackground = Color(0xFFF1F8E9);
   static const Color natureSurface = Color(0xFFFFFFFF);
   static const Color natureOnSurface = Color(0xFF2E7D32);
+
+  /// 配白字用的品牌渐变
+  static List<Color> brandGradient(ThemeData theme) => [
+    theme.brightness == Brightness.dark ? deepBlue : theme.colorScheme.primary,
+    theme.colorScheme.secondary,
+  ];
 
   static ThemeData lightTheme = ThemeData(
     useMaterial3: true,
@@ -155,6 +163,7 @@ class AppTheme {
     scaffoldBackgroundColor: darkBackground,
     colorScheme: const ColorScheme.dark(
       primary: darkPrimaryColor, // Use dark theme primary color
+      onPrimary: darkOnPrimary,
       secondary: darkSecondaryColor, // Use dark theme secondary color
       tertiary: darkAccentColor, // Use dark theme accent color
       surface: darkSurface,
@@ -177,16 +186,21 @@ class AppTheme {
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
         backgroundColor: darkPrimaryColor, // Use dark theme primary color
-        foregroundColor: Colors.white,
+        foregroundColor: darkOnPrimary,
         elevation: 2,
         shadowColor: Colors.black.withValues(alpha: 0.3),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
       ),
     ),
+    // 提示条用主色或错误色作底，两种底色都偏浅
+    snackBarTheme: const SnackBarThemeData(
+      contentTextStyle: TextStyle(fontSize: 14, color: darkOnPrimary),
+      actionTextColor: darkOnPrimary,
+    ),
     bottomNavigationBarTheme: const BottomNavigationBarThemeData(
       backgroundColor: darkSurface,
-      selectedItemColor: primaryColor,
+      selectedItemColor: darkPrimaryColor,
       unselectedItemColor: darkTextSecondary,
       elevation: 8,
       type: BottomNavigationBarType.fixed,
@@ -291,17 +305,6 @@ extension AppThemeModeExtension on AppThemeMode {
         return AppTheme.darkTheme;
       case AppThemeMode.nature:
         return AppTheme.natureTheme;
-    }
-  }
-
-  String get displayName {
-    switch (this) {
-      case AppThemeMode.light:
-        return '浅色';
-      case AppThemeMode.dark:
-        return '深色';
-      case AppThemeMode.nature:
-        return '自然';
     }
   }
 

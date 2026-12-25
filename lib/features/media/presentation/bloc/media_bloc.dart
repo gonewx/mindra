@@ -5,7 +5,9 @@ import '../../domain/entities/media_item.dart';
 import '../../domain/usecases/media_usecases.dart';
 import '../../data/datasources/media_local_datasource.dart';
 import '../../../../core/database/database_helper.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/storage/media_file_store.dart';
+import '../../../../core/theme/theme_provider.dart';
 import 'media_event.dart';
 import 'media_state.dart';
 
@@ -72,7 +74,10 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
         debugPrint('Media loading attempt $retryCount failed: $e');
 
         if (retryCount >= maxRetries) {
-          final errorMessage = _getErrorMessage(e, '加载媒体项目');
+          final errorMessage = await _getErrorMessage(
+            e,
+            (l) => l.mediaErrorLoad,
+          );
           emit(MediaError(errorMessage));
           if (kDebugMode) {
             print('Error loading media items after $maxRetries attempts: $e');
@@ -108,7 +113,7 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
           : await _getMediaItemsByCategoryUseCase(event.category);
       emit(MediaLoaded(mediaItems, currentCategory: event.category));
     } catch (e) {
-      final errorMessage = _getErrorMessage(e, '加载分类媒体项目');
+      final errorMessage = await _getErrorMessage(e, (l) => l.mediaErrorLoad);
       emit(MediaError(errorMessage));
       if (kDebugMode) {
         print('Error loading media items by category ${event.category}: $e');
@@ -151,7 +156,7 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
           debugPrint('Successfully stored media bytes for mediaId: $mediaId');
         } catch (e) {
           debugPrint('Failed to store media bytes: $e');
-          emit(MediaError('存储媒体文件失败：${e.toString()}'));
+          emit(MediaError((await _loadL10n()).mediaErrorStore(e)));
           return;
         }
       }
@@ -184,7 +189,7 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
 
       _reloadCurrent();
     } catch (e) {
-      final errorMessage = _getErrorMessage(e, '添加媒体项目');
+      final errorMessage = await _getErrorMessage(e, (l) => l.mediaErrorAdd);
       emit(MediaError(errorMessage));
       if (kDebugMode) {
         print('Error adding media item: $e');
@@ -224,7 +229,7 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
 
       _reloadCurrent();
     } catch (e) {
-      final errorMessage = _getErrorMessage(e, '更新媒体项目');
+      final errorMessage = await _getErrorMessage(e, (l) => l.mediaErrorUpdate);
       emit(MediaError(errorMessage));
       if (kDebugMode) {
         print('Error updating media item: $e');
@@ -249,7 +254,10 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
 
       _reloadCurrent();
     } catch (e) {
-      final errorMessage = _getErrorMessage(e, '切换收藏状态');
+      final errorMessage = await _getErrorMessage(
+        e,
+        (l) => l.mediaErrorFavorite,
+      );
       emit(MediaError(errorMessage));
       if (kDebugMode) {
         print('Error toggling favorite for ${event.id}: $e');
@@ -274,7 +282,10 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
 
       _reloadCurrent();
     } catch (e) {
-      final errorMessage = _getErrorMessage(e, '删除媒体项目');
+      final errorMessage = await _getErrorMessage(
+        e,
+        (l) => l.libraryDeleteFailed,
+      );
       emit(MediaError(errorMessage));
       if (kDebugMode) {
         print('Error deleting media item ${event.id}: $e');
@@ -289,7 +300,7 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
       await db.rawQuery('SELECT 1');
     } catch (e) {
       debugPrint('Database connection validation failed: $e');
-      throw Exception('数据库连接失败：$e');
+      throw Exception('database connection failed: $e');
     }
   }
 
@@ -318,25 +329,32 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
     }
   }
 
-  String _getErrorMessage(dynamic error, String operation) {
+  Future<AppLocalizations> _loadL10n() async =>
+      AppLocalizations.forLocale(await ThemeProvider.loadSavedLocale());
+
+  Future<String> _getErrorMessage(
+    Object error,
+    String Function(Object?) Function(AppLocalizations) operationFailed,
+  ) async {
+    final l10n = await _loadL10n();
     if (error is ArgumentError) {
-      return '输入参数错误：${error.message}';
+      return l10n.errorInvalidInput(error.message);
     } else if (error is FormatException) {
-      return '数据格式错误：${error.message}';
+      return l10n.errorInvalidFormat(error.message);
     } else if (error is Exception) {
       final message = error.toString();
       if (message.contains('database')) {
-        return '数据库操作失败，请稍后重试';
+        return l10n.errorDatabase;
       } else if (message.contains('network') ||
           message.contains('connection')) {
-        return '网络连接失败，请检查网络设置';
+        return l10n.errorNetwork;
       } else if (message.contains('permission')) {
-        return '权限不足，请检查应用权限设置';
+        return l10n.errorPermission;
       } else if (message.contains('storage') || message.contains('file')) {
-        return '存储空间不足或文件访问失败';
+        return l10n.errorStorage;
       }
     }
 
-    return '$operation失败：${error.toString()}';
+    return operationFailed(l10n)(error);
   }
 }

@@ -59,7 +59,6 @@ void main() {
       expect(playerService.currentPosition, 0.0);
       expect(playerService.totalDuration, 0.0);
       expect(playerService.currentMedia, null);
-      expect(playerService.title, '未选择素材');
       expect(playerService.category, '');
     });
 

@@ -81,7 +81,7 @@ void main() {
 
   testWidgets('英文界面取消添加素材后，仍按“全部”刷新列表', (tester) async {
     await pump(tester, const MediaLibraryPage());
-    await tester.tap(find.byTooltip('添加素材'));
+    await tester.tap(find.byTooltip('Add Meditation Material'));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(AddMediaDialog), findsOneWidget);
 
@@ -293,5 +293,38 @@ void main() {
     await theme.setCardSpacing(32);
     await tester.pump(const Duration(milliseconds: 500));
     expect(spacing(), 32);
+  });
+
+  testWidgets('英文界面的素材库里没有中文，包括排序和批量删除模式', (tester) async {
+    void expectNoChinese() {
+      final chinese = RegExp('[一-龥]');
+      for (final text in tester.widgetList<Text>(find.byType(Text))) {
+        expect(text.data ?? '', isNot(contains(chinese)));
+      }
+      for (final tip in tester.widgetList<Tooltip>(find.byType(Tooltip))) {
+        expect(tip.message ?? '', isNot(contains(chinese)));
+      }
+    }
+
+    await pump(tester, const MediaLibraryPage());
+    bloc.show([item('a', 'Morning Calm'), item('b', '')]);
+    await tester.pump(const Duration(milliseconds: 500));
+    expectNoChinese();
+
+    if (find.byIcon(Icons.swap_vert).evaluate().isEmpty) {
+      await tester.tap(find.byIcon(Icons.view_list_rounded));
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    await tester.tap(find.byIcon(Icons.swap_vert));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Drag to reorder'), findsOneWidget);
+    expectNoChinese();
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byIcon(Icons.delete_sweep));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('0 selected'), findsOneWidget);
+    expectNoChinese();
   });
 }

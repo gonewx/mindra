@@ -41,7 +41,7 @@ env:
 jobs:
   prepare:
     name: Prepare Release
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
       track: ${{ steps.track.outputs.track }}
@@ -49,7 +49,7 @@ jobs:
       
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       
     - name: Determine version
       id: version
@@ -86,16 +86,16 @@ jobs:
 
   build_android:
     name: Build Android Release
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     needs: prepare
     if: needs.prepare.outputs.platform == 'android' || needs.prepare.outputs.platform == 'all'
     
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       
     - name: Setup Java
-      uses: actions/setup-java@v4
+      uses: actions/setup-java@v6
       with:
         distribution: 'temurin'
         java-version: ${{ env.JAVA_VERSION }}
@@ -149,14 +149,14 @@ jobs:
       run: flutter build apk --release
       
     - name: Upload AAB artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: android-aab-release
         path: build/app/outputs/bundle/release/app-release.aab
         retention-days: 90
         
     - name: Upload APK artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: android-apk-release
         path: build/app/outputs/flutter-apk/app-release.apk
@@ -164,16 +164,36 @@ jobs:
 
   build_linux:
     name: Build Linux Release
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
+    # 在 22.04 容器里构建：在 24.04 上编译的程序依赖更新的 glibc，到 Ubuntu 22.04 上打不开
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      # 容器里没有 FUSE，appimagetool 要先解包再运行
+      APPIMAGE_EXTRACT_AND_RUN: '1'
     needs: prepare
     if: needs.prepare.outputs.platform == 'linux' || needs.prepare.outputs.platform == 'all'
     
     steps:
+    # 容器是空白系统，要先装好后续步骤用到的工具
+    - name: Install Linux dependencies
+      run: |
+        apt-get update
+        apt-get install -y ca-certificates curl wget git jq unzip xz-utils zip file \
+                           clang cmake ninja-build pkg-config desktop-file-utils \
+                           libgtk-3-dev libglib2.0-dev libstdc++-12-dev \
+                           libunwind-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+                           libsqlite3-0
+        git config --global --add safe.directory '*'
+        
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       
     - name: Setup Java
-      uses: actions/setup-java@v4
+      uses: actions/setup-java@v6
       with:
         distribution: 'temurin'
         java-version: ${{ env.JAVA_VERSION }}
@@ -185,18 +205,10 @@ jobs:
         channel: 'stable'
         cache: true
         
-    - name: Install Linux dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y libgtk-3-dev libglib2.0-dev ninja-build cmake \
-                                libunwind-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-                                libsqlite3-0
-        
     - name: Install AppImage tools
       run: |
-        wget https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O /tmp/appimagetool
-        chmod +x /tmp/appimagetool
-        sudo mv /tmp/appimagetool /usr/local/bin/appimagetool
+        wget https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O /usr/local/bin/appimagetool
+        chmod +x /usr/local/bin/appimagetool
         
     - name: Enable Linux desktop
       run: flutter config --enable-linux-desktop
@@ -214,7 +226,7 @@ jobs:
       run: ./scripts/build_linux.sh -p --appimage --skip-tests
       
     - name: Upload Linux AppImage artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: linux-appimage-release
         path: build/linux/*.AppImage
@@ -225,7 +237,7 @@ jobs:
 
   create_release:
     name: Create GitHub Release
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     needs: [prepare, build_android, build_linux]
     # 未选择的平台是 skipped；任何一个平台构建失败都不发布，避免 Release 缺少安装包
     if: >-
@@ -237,10 +249,10 @@ jobs:
       
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       
     - name: Download artifacts
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8
       with:
         path: ./artifacts
         

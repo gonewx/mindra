@@ -3,6 +3,51 @@ import 'package:flutter/material.dart';
 class AppLocalizations {
   static const _localizedValues = <String, Map<String, String>>{
     'en': {
+      'library_sort_mode': 'Sort mode',
+      'library_exit_sort_mode': 'Exit sort mode',
+      'library_batch_delete': 'Batch delete',
+      'library_selected_items': '{count} selected',
+      'library_drag_sort_title': 'Drag to reorder',
+      'library_drag_sort_hint': 'Long press and drag an item to move it',
+      'library_switch_to_list_hint':
+          'Switch to list view to reorder by dragging',
+      'library_item_error': 'This item could not be displayed',
+      'category_unknown': 'Unknown category',
+      'media_untitled': 'Untitled',
+      'library_edit_failed': 'Could not edit this item: {error}',
+      'library_deleted': 'Deleted "{title}"',
+      'library_delete_failed': 'Could not delete: {error}',
+      'library_add_dialog_failed':
+          'Could not open the add media dialog: {error}',
+      'library_play_failed': 'Could not play this item: {error}',
+      'library_order_updated': 'Order updated',
+      'library_order_failed': 'Could not save the order: {error}',
+      'media_error_load': 'Could not load media: {error}',
+      'media_error_add': 'Could not add media: {error}',
+      'media_error_update': 'Could not update media: {error}',
+      'media_error_favorite': 'Could not change favorite: {error}',
+      'media_error_store': 'Could not save the media file: {error}',
+      'error_invalid_input': 'Invalid input: {error}',
+      'error_invalid_format': 'Invalid data format: {error}',
+      'error_database': 'Database error. Please try again later.',
+      'error_network':
+          'Network connection failed. Check your network settings.',
+      'error_permission': 'Permission denied. Check the app permissions.',
+      'error_storage': 'Not enough storage, or the file could not be accessed.',
+      'player_audio_init_failed':
+          'The audio player could not start. Please try again.',
+      'player_media_load_failed':
+          'Could not load the media file. Check that it still exists.',
+      'action_retry': 'Retry',
+      'player_no_media': 'No media selected',
+      'notification_favorite': 'Favorite',
+      'notification_unfavorite': 'Remove from favorites',
+      'notification_artist': 'Mindfulness Meditation',
+      'playback_channel_name': 'Mindra meditation playback',
+      'database_lost':
+          'The data file was damaged and there was no backup to restore, so Mindra started with an empty library. The damaged file has been kept.',
+      'database_restored':
+          'The data file was damaged or missing. It has been restored from the backup made on {date}. Later changes may be missing.',
       'personal_center': 'Personal Center',
       'meditator': 'Meditator',
       'meditated_times': 'Meditated {count} times',
@@ -440,6 +485,44 @@ class AppLocalizations {
       'error_retry': 'Retry',
     },
     'zh': {
+      'library_sort_mode': '排序模式',
+      'library_exit_sort_mode': '退出排序模式',
+      'library_batch_delete': '批量删除',
+      'library_selected_items': '已选择 {count} 项',
+      'library_drag_sort_title': '拖动排序模式',
+      'library_drag_sort_hint': '长按并拖动项目以调整顺序',
+      'library_switch_to_list_hint': '切换到列表视图以使用拖动排序',
+      'library_item_error': '这个素材无法显示',
+      'category_unknown': '未知分类',
+      'media_untitled': '未命名',
+      'library_edit_failed': '无法编辑素材：{error}',
+      'library_deleted': '已删除素材“{title}”',
+      'library_delete_failed': '删除失败：{error}',
+      'library_add_dialog_failed': '无法打开添加素材对话框：{error}',
+      'library_play_failed': '无法播放素材：{error}',
+      'library_order_updated': '排序已更新',
+      'library_order_failed': '排序失败：{error}',
+      'media_error_load': '加载素材失败：{error}',
+      'media_error_add': '添加素材失败：{error}',
+      'media_error_update': '更新素材失败：{error}',
+      'media_error_favorite': '切换收藏失败：{error}',
+      'media_error_store': '保存素材文件失败：{error}',
+      'error_invalid_input': '输入内容有误：{error}',
+      'error_invalid_format': '数据格式错误：{error}',
+      'error_database': '数据库操作失败，请稍后重试',
+      'error_network': '网络连接失败，请检查网络设置',
+      'error_permission': '权限不足，请检查应用权限设置',
+      'error_storage': '存储空间不足或文件访问失败',
+      'player_audio_init_failed': '音频播放器初始化失败，请重试',
+      'player_media_load_failed': '加载媒体文件失败，请检查文件是否存在',
+      'action_retry': '重试',
+      'player_no_media': '未选择素材',
+      'notification_favorite': '收藏',
+      'notification_unfavorite': '取消收藏',
+      'notification_artist': '正念冥想',
+      'playback_channel_name': 'Mindra 冥想音频播放',
+      'database_lost': '数据文件已损坏，也没有可用的备份，只能从空白开始。损坏的文件已保留。',
+      'database_restored': '数据文件损坏或丢失，已用 {date} 的备份恢复，之后的改动可能缺失。',
       'personal_center': '个人中心',
       'meditator': '冥想者',
       'meditated_times': '已冥想 {count} 次',
@@ -1485,6 +1568,61 @@ class AppLocalizations {
     final template = getString('recent_session_days_ago');
     return template.replaceAll('{days}', days.toString());
   }
+
+  String get librarySortMode => getString('library_sort_mode');
+  String get libraryExitSortMode => getString('library_exit_sort_mode');
+  String get libraryBatchDelete => getString('library_batch_delete');
+  String librarySelectedItems(int count) =>
+      getString('library_selected_items').replaceAll('{count}', '$count');
+  String get libraryDragSortTitle => getString('library_drag_sort_title');
+  String get libraryDragSortHint => getString('library_drag_sort_hint');
+  String get librarySwitchToListHint =>
+      getString('library_switch_to_list_hint');
+  String get libraryItemError => getString('library_item_error');
+  String get categoryUnknown => getString('category_unknown');
+  String get mediaUntitled => getString('media_untitled');
+  String libraryEditFailed(Object? error) =>
+      getString('library_edit_failed').replaceAll('{error}', '$error');
+  String libraryDeleted(String title) =>
+      getString('library_deleted').replaceAll('{title}', title);
+  String libraryDeleteFailed(Object? error) =>
+      getString('library_delete_failed').replaceAll('{error}', '$error');
+  String libraryAddDialogFailed(Object? error) =>
+      getString('library_add_dialog_failed').replaceAll('{error}', '$error');
+  String libraryPlayFailed(Object? error) =>
+      getString('library_play_failed').replaceAll('{error}', '$error');
+  String get libraryOrderUpdated => getString('library_order_updated');
+  String libraryOrderFailed(Object? error) =>
+      getString('library_order_failed').replaceAll('{error}', '$error');
+  String mediaErrorLoad(Object? error) =>
+      getString('media_error_load').replaceAll('{error}', '$error');
+  String mediaErrorAdd(Object? error) =>
+      getString('media_error_add').replaceAll('{error}', '$error');
+  String mediaErrorUpdate(Object? error) =>
+      getString('media_error_update').replaceAll('{error}', '$error');
+  String mediaErrorFavorite(Object? error) =>
+      getString('media_error_favorite').replaceAll('{error}', '$error');
+  String mediaErrorStore(Object? error) =>
+      getString('media_error_store').replaceAll('{error}', '$error');
+  String errorInvalidInput(Object? error) =>
+      getString('error_invalid_input').replaceAll('{error}', '$error');
+  String errorInvalidFormat(Object? error) =>
+      getString('error_invalid_format').replaceAll('{error}', '$error');
+  String get errorDatabase => getString('error_database');
+  String get errorNetwork => getString('error_network');
+  String get errorPermission => getString('error_permission');
+  String get errorStorage => getString('error_storage');
+  String get playerAudioInitFailed => getString('player_audio_init_failed');
+  String get playerMediaLoadFailed => getString('player_media_load_failed');
+  String get actionRetry => getString('action_retry');
+  String get playerNoMedia => getString('player_no_media');
+  String get notificationFavorite => getString('notification_favorite');
+  String get notificationUnfavorite => getString('notification_unfavorite');
+  String get notificationArtist => getString('notification_artist');
+  String get playbackChannelName => getString('playback_channel_name');
+  String get databaseLost => getString('database_lost');
+  String databaseRestored(String date) =>
+      getString('database_restored').replaceAll('{date}', date);
 }
 
 class _AppLocalizationsDelegate

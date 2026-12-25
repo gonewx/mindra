@@ -181,13 +181,15 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
                   Icons.swap_vert,
                   color: _isDragSortMode ? theme.colorScheme.primary : null,
                 ),
-                tooltip: _isDragSortMode ? '退出排序模式' : '排序模式',
+                tooltip: _isDragSortMode
+                    ? AppLocalizations.of(context)!.libraryExitSortMode
+                    : AppLocalizations.of(context)!.librarySortMode,
               ),
             // 批量删除按钮
             IconButton(
               onPressed: _enterBatchDeleteMode,
               icon: const Icon(Icons.delete_sweep),
-              tooltip: '批量删除',
+              tooltip: AppLocalizations.of(context)!.libraryBatchDelete,
             ),
             const SizedBox(width: 8),
             // 添加素材按钮
@@ -198,8 +200,8 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
               ),
               child: IconButton(
                 onPressed: _showAddMediaDialog,
-                icon: const Icon(Icons.add, color: Colors.white),
-                tooltip: '添加素材',
+                icon: Icon(Icons.add, color: theme.colorScheme.onPrimary),
+                tooltip: AppLocalizations.of(context)!.dialogAddMediaTitle,
               ),
             ),
           ],
@@ -217,12 +219,12 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
         IconButton(
           onPressed: _exitBatchDeleteMode,
           icon: const Icon(Icons.close),
-          tooltip: '取消',
+          tooltip: localizations.cancel,
         ),
         const SizedBox(width: 16),
         Expanded(
           child: Text(
-            '已选择 ${_selectedForDelete.length} 项',
+            localizations.librarySelectedItems(_selectedForDelete.length),
             style: theme.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.w600,
             ),
@@ -250,7 +252,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
         IconButton(
           onPressed: _exitDragSortMode,
           icon: const Icon(Icons.close),
-          tooltip: '退出排序模式',
+          tooltip: AppLocalizations.of(context)!.libraryExitSortMode,
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -268,7 +270,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '拖动排序模式',
+                      AppLocalizations.of(context)!.libraryDragSortTitle,
                       style: theme.textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w600,
                         color: theme.colorScheme.primary,
@@ -281,7 +283,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
               ),
               const SizedBox(height: 4),
               Text(
-                '长按并拖动项目以调整顺序',
+                AppLocalizations.of(context)!.libraryDragSortHint,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                 ),
@@ -481,7 +483,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
                           category,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: isSelected
-                                ? Colors.white
+                                ? theme.colorScheme.onPrimary
                                 : theme.colorScheme.onSurface,
                             fontWeight: isSelected
                                 ? FontWeight.w600
@@ -653,7 +655,9 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
                   return _buildMediaCard(item, false, allItems: mediaItems);
                 } catch (e) {
                   // 如果单个项目渲染失败，显示错误占位符
-                  return _buildErrorCard('项目渲染失败');
+                  return _buildErrorCard(
+                    AppLocalizations.of(context)!.libraryItemError,
+                  );
                 }
               },
             ),
@@ -681,9 +685,9 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
                         ),
                       ],
                     ),
-                    child: const Text(
-                      '切换到列表视图以使用拖动排序',
-                      style: TextStyle(fontSize: 12),
+                    child: Text(
+                      AppLocalizations.of(context)!.librarySwitchToListHint,
+                      style: const TextStyle(fontSize: 12),
                     ),
                   ),
                 ),
@@ -710,7 +714,9 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
           } catch (e) {
             return Padding(
               padding: EdgeInsets.only(bottom: _cardSpacing / 2),
-              child: _buildErrorCard('项目渲染失败'),
+              child: _buildErrorCard(
+                AppLocalizations.of(context)!.libraryItemError,
+              ),
             );
           }
         },
@@ -750,7 +756,9 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
           return Container(
             key: ValueKey('error_$index'),
             padding: EdgeInsets.only(bottom: _cardSpacing / 2),
-            child: _buildErrorCard('项目渲染失败'),
+            child: _buildErrorCard(
+              AppLocalizations.of(context)!.libraryItemError,
+            ),
           );
         }
       },
@@ -772,7 +780,9 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
       }
 
       // 安全地获取分类显示名称
-      String categoryDisplayName = '未知分类';
+      String categoryDisplayName = AppLocalizations.of(
+        context,
+      )!.categoryUnknown;
       try {
         categoryDisplayName = item.category.getDisplayName(context);
       } catch (e) {
@@ -799,7 +809,9 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
             child: Stack(
               children: [
                 AnimatedMediaCard(
-                  title: item.title.isNotEmpty ? item.title : '未命名',
+                  title: item.title.isNotEmpty
+                      ? item.title
+                      : AppLocalizations.of(context)!.mediaUntitled,
                   duration: formattedDuration,
                   category: categoryDisplayName,
                   imageUrl: item.coverUrl,
@@ -849,7 +861,9 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
                 // 媒体卡片（禁用点击）
                 Expanded(
                   child: AnimatedMediaCard(
-                    title: item.title.isNotEmpty ? item.title : '未命名',
+                    title: item.title.isNotEmpty
+                        ? item.title
+                        : AppLocalizations.of(context)!.mediaUntitled,
                     duration: formattedDuration,
                     category: categoryDisplayName,
                     imageUrl: item.coverUrl,
@@ -870,7 +884,9 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
                 position: details.globalPosition,
               ),
               child: AnimatedMediaCard(
-                title: item.title.isNotEmpty ? item.title : '未命名',
+                title: item.title.isNotEmpty
+                    ? item.title
+                    : AppLocalizations.of(context)!.mediaUntitled,
                 duration: formattedDuration,
                 category: categoryDisplayName,
                 imageUrl: item.coverUrl,
@@ -890,7 +906,9 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
               position: details.globalPosition,
             ),
             child: AnimatedMediaCard(
-              title: item.title.isNotEmpty ? item.title : '未命名',
+              title: item.title.isNotEmpty
+                  ? item.title
+                  : AppLocalizations.of(context)!.mediaUntitled,
               duration: formattedDuration,
               category: categoryDisplayName,
               imageUrl: item.coverUrl,
@@ -901,7 +919,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
         }
       }
     } catch (e) {
-      return _buildErrorCard('卡片渲染失败');
+      return _buildErrorCard(AppLocalizations.of(context)!.libraryItemError);
     }
   }
 
@@ -1002,7 +1020,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('无法编辑媒体项: $e'),
+            content: Text(AppLocalizations.of(context)!.libraryEditFailed(e)),
             backgroundColor: Theme.of(context).colorScheme.error,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
@@ -1052,7 +1070,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('已删除素材"${item.title}"'),
+            content: Text(localizations.libraryDeleted(item.title)),
             backgroundColor: Theme.of(context).colorScheme.primary,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
@@ -1065,7 +1083,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('删除失败: $e'),
+            content: Text(localizations.libraryDeleteFailed(e)),
             backgroundColor: Theme.of(context).colorScheme.error,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
@@ -1113,7 +1131,9 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text('添加媒体对话框错误：$error'),
+                  content: Text(
+                    AppLocalizations.of(context)!.libraryAddDialogFailed(error),
+                  ),
                   backgroundColor: Theme.of(context).colorScheme.error,
                   behavior: SnackBarBehavior.floating,
                   shape: RoundedRectangleBorder(
@@ -1128,7 +1148,9 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('无法打开添加媒体对话框：$e'),
+            content: Text(
+              AppLocalizations.of(context)!.libraryAddDialogFailed(e),
+            ),
             backgroundColor: Theme.of(context).colorScheme.error,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
@@ -1152,7 +1174,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('无法播放媒体：$e'),
+            content: Text(AppLocalizations.of(context)!.libraryPlayFailed(e)),
             backgroundColor: Theme.of(context).colorScheme.error,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
@@ -1227,7 +1249,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('删除失败: $e'),
+            content: Text(localizations.libraryDeleteFailed(e)),
             backgroundColor: Theme.of(context).colorScheme.error,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
@@ -1289,7 +1311,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('排序已更新'),
+            content: Text(AppLocalizations.of(context)!.libraryOrderUpdated),
             duration: const Duration(seconds: 1),
             backgroundColor: Theme.of(context).colorScheme.primary,
             behavior: SnackBarBehavior.floating,
@@ -1303,7 +1325,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('排序失败: $e'),
+            content: Text(AppLocalizations.of(context)!.libraryOrderFailed(e)),
             backgroundColor: Theme.of(context).colorScheme.error,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(

@@ -12,11 +12,11 @@ env:
 jobs:
   analyze:
     name: Code Analysis
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       
     - name: Setup Flutter
       uses: subosito/flutter-action@v2
@@ -62,11 +62,11 @@ jobs:
 
   test_coverage:
     name: Test Coverage
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       
     - name: Setup Flutter
       uses: subosito/flutter-action@v2
@@ -106,20 +106,20 @@ jobs:
         fi
         
     - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v4
+      uses: codecov/codecov-action@v7
       with:
-        file: ./coverage/lcov.info
+        files: ./coverage/lcov.info
         flags: unittests
         name: codecov-umbrella
         fail_ci_if_error: false
 
   security_check:
     name: Security Check
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       
     - name: Setup Flutter
       uses: subosito/flutter-action@v2
@@ -165,11 +165,11 @@ jobs:
 
   performance_check:
     name: Performance Check
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       
     - name: Setup Flutter
       uses: subosito/flutter-action@v2
@@ -221,11 +221,11 @@ jobs:
 
   documentation_check:
     name: Documentation Check
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       
     - name: Check README
       run: |
@@ -254,7 +254,7 @@ jobs:
 
   summary:
     name: Quality Summary
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     needs: [analyze, test_coverage, security_check, performance_check, documentation_check]
     if: always()
     

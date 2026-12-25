@@ -671,8 +671,10 @@ class _CalendarGrid extends StatelessWidget {
                 child: Text(
                   isCurrentMonth ? '$dayNumber' : '',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: hasSession || isToday
-                        ? Colors.white
+                    color: hasSession
+                        ? theme.colorScheme.onPrimary
+                        : isToday
+                        ? theme.colorScheme.onSecondary
                         : theme.colorScheme.onSurface,
                     fontWeight: hasSession || isToday
                         ? FontWeight.bold

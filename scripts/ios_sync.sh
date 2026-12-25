@@ -94,6 +94,11 @@ cmd_push() {
         --exclude 'node_modules/' \
         --exclude 'coverage/' \
         --exclude '*.ipa' \
+        --exclude 'key.properties' \
+        --exclude '*.jks' \
+        --exclude '*.keystore' \
+        --exclude 'play-console-service-account.json' \
+        --exclude '.env*' \
         ./ "$SSH_HOST:$VM_PROJECT_DIR/"
     log_success "代码已同步"
 }

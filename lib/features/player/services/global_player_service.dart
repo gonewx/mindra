@@ -122,7 +122,6 @@ class GlobalPlayerService extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isNetworkSource => _audioPlayer.isNetworkSource;
 
-  String get title => _currentMedia?.title ?? '未选择素材';
   String get category => _currentMedia?.category.name ?? '';
 
   /// 检查是否已加载指定的媒体
@@ -2065,17 +2064,6 @@ class GlobalPlayerService extends ChangeNotifier {
     }
 
     notifyListeners();
-  }
-
-  String getRepeatModeText() {
-    switch (_repeatMode) {
-      case RepeatMode.none:
-        return '关闭';
-      case RepeatMode.all:
-        return '全部重复';
-      case RepeatMode.one:
-        return '单曲重复';
-    }
   }
 
   Future<void> toggleFavorite() async {
