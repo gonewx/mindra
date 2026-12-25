@@ -217,12 +217,6 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v7
       
-    - name: Setup Java
-      uses: actions/setup-java@v6
-      with:
-        distribution: 'temurin'
-        java-version: ${{ env.JAVA_VERSION }}
-        
     - name: Setup Flutter
       uses: subosito/flutter-action@v2
       with:
