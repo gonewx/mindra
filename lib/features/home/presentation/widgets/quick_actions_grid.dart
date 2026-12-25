@@ -1,12 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/di/injection_container.dart';
 import '../../../../core/router/app_router.dart';
+import '../../../../core/theme/theme_provider.dart';
+import '../../../player/services/global_player_service.dart';
+import '../../../player/services/media_unavailable_exception.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../shared/widgets/animated_action_button.dart';
 import '../../../../shared/widgets/timer_dialog.dart';
 
 class QuickActionsGrid extends StatelessWidget {
-  const QuickActionsGrid({super.key});
+  final double spacing;
+
+  const QuickActionsGrid({
+    super.key,
+    this.spacing = ThemeProvider.defaultCardSpacing,
+  });
+
+  Future<void> _startMeditation(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    try {
+      if (await getIt<GlobalPlayerService>().startMeditation()) {
+        router.go(AppRouter.player);
+      } else {
+        router.go(AppRouter.mediaLibrary);
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(l10n.startMeditationNoMaterials),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } on MediaUnavailableException {
+      // 提示已由应用统一弹出
+      router.go(AppRouter.player);
+    } catch (e) {
+      debugPrint('Failed to start meditation: $e');
+      router.go(AppRouter.player);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +51,7 @@ class QuickActionsGrid extends StatelessWidget {
         icon: Icons.play_arrow_rounded,
         label: l10n.quickActionStartMeditation,
         isPrimary: true,
-        onTap: () => context.go('${AppRouter.player}?autoStart=true'),
+        onTap: () => _startMeditation(context),
       ),
       AnimatedActionButton(
         icon: Icons.music_note_rounded,
@@ -52,11 +86,11 @@ class QuickActionsGrid extends StatelessWidget {
         if (isWideScreen) {
           // 宽屏使用 Wrap 布局，更灵活
           return Wrap(
-            spacing: 16,
-            runSpacing: 16,
+            spacing: spacing,
+            runSpacing: spacing,
             children: actions.map((action) {
               return SizedBox(
-                width: (screenWidth - 32) / 3, // 三列布局
+                width: (screenWidth - spacing * 2) / 3, // 三列布局
                 child: action,
               );
             }).toList(),
@@ -67,8 +101,8 @@ class QuickActionsGrid extends StatelessWidget {
             crossAxisCount: 2,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 16,
+            crossAxisSpacing: spacing,
+            mainAxisSpacing: spacing,
             childAspectRatio: 2.3, // 增大比例使卡片更矮
             children: actions,
           );

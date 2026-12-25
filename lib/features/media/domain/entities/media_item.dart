@@ -36,6 +36,10 @@ class MediaItem extends Equatable {
     this.sortIndex = 0,
   });
 
+  /// 封面网址，没有设置时为 null
+  String? get coverUrl =>
+      (thumbnailPath?.isNotEmpty ?? false) ? thumbnailPath : null;
+
   /// 标题、描述或标签是否包含 [query]，不区分大小写
   bool matches(String query) {
     final text = query.trim().toLowerCase();

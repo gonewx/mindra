@@ -9,6 +9,7 @@ import '../bloc/media_event.dart';
 import '../bloc/media_state.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/theme_provider.dart';
 import '../../domain/entities/media_item.dart';
 import '../../../../core/constants/media_category.dart';
 import '../../data/datasources/media_local_datasource.dart';
@@ -52,6 +53,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
 
     return [
       localizations.mediaLibraryCategoryAll,
+      localizations.mediaLibraryCategoryFavorites,
       localizations.categoryNameMeditation,
       localizations.categoryNameBedtime,
       localizations.categoryNameFocus,
@@ -68,7 +70,9 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
     }
 
     if (displayName == localizations.mediaLibraryCategoryAll) {
-      return '全部'; // 特殊处理"全部"分类
+      return LoadMediaItemsByCategory.all;
+    } else if (displayName == localizations.mediaLibraryCategoryFavorites) {
+      return LoadMediaItemsByCategory.favorites;
     } else if (displayName == localizations.categoryNameMeditation) {
       return 'meditation';
     } else if (displayName == localizations.categoryNameBedtime) {
@@ -118,10 +122,20 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
 
   bool get _isSearching => _searchController.text.trim().isNotEmpty;
 
+  bool get _isFavorites =>
+      _getCategoryEnumName(_selectedCategory) ==
+      LoadMediaItemsByCategory.favorites;
+
+  /// 搜索结果和收藏只是一部分素材，不能拿来保存排序
+  bool get _canSort => !_isSearching && !_isFavorites;
+
+  double get _cardSpacing =>
+      context.watch<ThemeProvider?>()?.cardSpacing ??
+      ThemeProvider.defaultCardSpacing;
+
   void _onSearchChanged(String _) {
     setState(() {
-      // 搜索结果只是一部分素材，不能拿来保存排序
-      if (_isSearching) _isDragSortMode = false;
+      if (!_canSort) _isDragSortMode = false;
     });
   }
 
@@ -160,7 +174,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
         Row(
           children: [
             // 拖动排序按钮（仅在列表视图时显示）
-            if (!_isGridView && !_isSearching)
+            if (!_isGridView && _canSort)
               IconButton(
                 onPressed: _toggleDragSortMode,
                 icon: Icon(
@@ -437,6 +451,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
                       onTap: () {
                         setState(() {
                           _selectedCategory = category;
+                          if (!_canSort) _isDragSortMode = false;
                         });
                         // 使用枚举名称进行查询
                         final enumName = _getCategoryEnumName(category);
@@ -548,26 +563,31 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
           }
 
           if (mediaItems.isEmpty) {
+            final l10n = AppLocalizations.of(context);
             return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(
-                    Icons.library_music_outlined,
+                  Icon(
+                    _isFavorites
+                        ? Icons.favorite_border
+                        : Icons.library_music_outlined,
                     size: 64,
                     color: Colors.grey,
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    AppLocalizations.of(context)?.mediaLibraryNoMaterials ??
+                    (_isFavorites
+                            ? l10n?.mediaLibraryNoFavorites
+                            : l10n?.mediaLibraryNoMaterials) ??
                         'No Materials',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    AppLocalizations.of(
-                          context,
-                        )?.mediaLibraryAddMaterialsHint ??
+                    (_isFavorites
+                            ? l10n?.mediaLibraryFavoritesHint
+                            : l10n?.mediaLibraryAddMaterialsHint) ??
                         'Click the top-right button to add materials',
                     style: const TextStyle(color: Colors.grey),
                   ),
@@ -594,7 +614,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
       builder: (context, constraints) {
         // 响应式设计：根据屏幕宽度计算列数和间距
         final screenWidth = constraints.maxWidth;
-        const effectiveSpacing = 16.0;
+        final effectiveSpacing = _cardSpacing;
 
         // 计算响应式列数
         int responsiveCrossAxisCount;
@@ -637,7 +657,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
                 }
               },
             ),
-            if (!_isBatchDeleteMode && !_isSearching)
+            if (!_isBatchDeleteMode && _canSort)
               Positioned(
                 bottom: 16,
                 left: 0,
@@ -684,12 +704,12 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
             final item = mediaItems[index];
             return Padding(
               key: ValueKey(item.id),
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: EdgeInsets.only(bottom: _cardSpacing / 2),
               child: _buildMediaCard(item, true, allItems: mediaItems),
             );
           } catch (e) {
             return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: EdgeInsets.only(bottom: _cardSpacing / 2),
               child: _buildErrorCard('项目渲染失败'),
             );
           }
@@ -723,13 +743,13 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
           final item = mediaItems[index];
           return Padding(
             key: ValueKey(item.id),
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: EdgeInsets.only(bottom: _cardSpacing / 2),
             child: _buildMediaCard(item, true, allItems: mediaItems),
           );
         } catch (e) {
           return Container(
             key: ValueKey('error_$index'),
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: EdgeInsets.only(bottom: _cardSpacing / 2),
             child: _buildErrorCard('项目渲染失败'),
           );
         }
@@ -782,6 +802,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
                   title: item.title.isNotEmpty ? item.title : '未命名',
                   duration: formattedDuration,
                   category: categoryDisplayName,
+                  imageUrl: item.coverUrl,
                   isListView: isListView,
                   onTap: () => _toggleDeleteSelection(item.id),
                 ),
@@ -831,6 +852,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
                     title: item.title.isNotEmpty ? item.title : '未命名',
                     duration: formattedDuration,
                     category: categoryDisplayName,
+                    imageUrl: item.coverUrl,
                     isListView: isListView,
                     onTap: null, // 拖动模式下禁用点击
                   ),
@@ -851,6 +873,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
                 title: item.title.isNotEmpty ? item.title : '未命名',
                 duration: formattedDuration,
                 category: categoryDisplayName,
+                imageUrl: item.coverUrl,
                 isListView: isListView,
                 onTap: () => _playMedia(item.id),
               ),
@@ -870,6 +893,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
               title: item.title.isNotEmpty ? item.title : '未命名',
               duration: formattedDuration,
               category: categoryDisplayName,
+              imageUrl: item.coverUrl,
               isListView: isListView,
               onTap: () => _playMedia(item.id),
             ),

@@ -177,6 +177,7 @@ class AppLocalizations {
       'sound_effects_background_description':
           'Soft background effects that won\'t interfere with main audio',
       'sound_effects_volume_control': 'Volume Control',
+      'sound_effects_master_volume': 'Overall',
       'sound_effects_settings_saved': 'Background sound effects settings saved',
       'sound_effects_builtin_config': 'Built-in effect configuration',
       // Repeat Mode
@@ -314,6 +315,14 @@ class AppLocalizations {
       'dialog_file_selected': 'File Selected',
       'dialog_media_link': 'Media Link',
       'dialog_media_link_hint': 'Enter a direct audio link',
+      'dialog_checking_link': 'Checking link...',
+      'dialog_link_invalid':
+          'This link is not valid. It should look like https://example.com/audio.mp3',
+      'dialog_link_unplayable':
+          'This link cannot be played. Use a direct audio link and check your network.',
+      'dialog_link_needs_https':
+          'This http link cannot be played. Try a link that starts with https://',
+      'dialog_cover_invalid': 'The cover image link is not valid',
       'dialog_video_not_supported':
           'Video is not supported. Please choose an audio file or link.',
       'dialog_title': 'Title',
@@ -386,6 +395,12 @@ class AppLocalizations {
       'media_library_load_failed': 'Load Failed',
       'media_library_retry': 'Retry',
       'media_library_category_all': 'All',
+      'media_library_category_favorites': 'Favorites',
+      'media_library_no_favorites': 'No Favorites Yet',
+      'media_library_favorites_hint':
+          'Tap the heart while playing to add a favorite',
+      'start_meditation_no_materials':
+          'Add a material first to start meditating',
       // Category Names
       'category_name_meditation': 'Meditation',
       'category_name_bedtime': 'Bedtime',
@@ -584,6 +599,7 @@ class AppLocalizations {
       'sound_effects_background_title': '背景音效',
       'sound_effects_background_description': '轻柔的背景音效，不会干扰主要音频',
       'sound_effects_volume_control': '音量控制',
+      'sound_effects_master_volume': '总音量',
       'sound_effects_settings_saved': '背景音效设置已保存',
       'sound_effects_builtin_config': '预置音效配置',
       // Repeat Mode
@@ -710,6 +726,11 @@ class AppLocalizations {
       'dialog_file_selected': '已选择文件',
       'dialog_media_link': '媒体链接',
       'dialog_media_link_hint': '请输入音频的网络链接',
+      'dialog_checking_link': '正在检查链接…',
+      'dialog_link_invalid': '链接格式不对，应类似 https://example.com/audio.mp3',
+      'dialog_link_unplayable': '无法播放这个链接，请确认是音频直链，并检查网络',
+      'dialog_link_needs_https': '无法播放这个 http 链接，请换用 https 开头的链接',
+      'dialog_cover_invalid': '封面链接格式不对',
       'dialog_video_not_supported': '不支持视频，请选择音频文件或音频链接',
       'dialog_title': '标题',
       'dialog_title_hint': '请输入素材标题',
@@ -780,6 +801,10 @@ class AppLocalizations {
       'media_library_load_failed': '加载失败',
       'media_library_retry': '重试',
       'media_library_category_all': '全部',
+      'media_library_category_favorites': '收藏',
+      'media_library_no_favorites': '还没有收藏',
+      'media_library_favorites_hint': '播放时点击爱心即可收藏',
+      'start_meditation_no_materials': '请先添加素材，再开始冥想',
       // Category Names
       'category_name_meditation': '冥想',
       'category_name_bedtime': '睡前',
@@ -1213,6 +1238,20 @@ class AppLocalizations {
   String get mediaLibraryLoadFailed => getString('media_library_load_failed');
   String get mediaLibraryRetry => getString('media_library_retry');
   String get mediaLibraryCategoryAll => getString('media_library_category_all');
+  String get mediaLibraryCategoryFavorites =>
+      getString('media_library_category_favorites');
+  String get mediaLibraryNoFavorites => getString('media_library_no_favorites');
+  String get mediaLibraryFavoritesHint =>
+      getString('media_library_favorites_hint');
+  String get startMeditationNoMaterials =>
+      getString('start_meditation_no_materials');
+  String get dialogCheckingLink => getString('dialog_checking_link');
+  String get dialogLinkInvalid => getString('dialog_link_invalid');
+  String get dialogLinkUnplayable => getString('dialog_link_unplayable');
+  String get dialogLinkNeedsHttps => getString('dialog_link_needs_https');
+  String get dialogCoverInvalid => getString('dialog_cover_invalid');
+  String get soundEffectsMasterVolume =>
+      getString('sound_effects_master_volume');
 
   // Category Names getters
   String get categoryNameMeditation => getString('category_name_meditation');

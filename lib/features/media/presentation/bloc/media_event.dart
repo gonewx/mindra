@@ -11,7 +11,11 @@ abstract class MediaEvent extends Equatable {
 class LoadMediaItems extends MediaEvent {}
 
 class LoadMediaItemsByCategory extends MediaEvent {
-  final String category; // 保持String类型以支持"全部"等特殊分类
+  static const all = '全部';
+  static const favorites = '收藏';
+
+  /// 分类的枚举名，或 [all]、[favorites]
+  final String category;
 
   LoadMediaItemsByCategory(this.category);
 
@@ -19,14 +23,13 @@ class LoadMediaItemsByCategory extends MediaEvent {
   List<Object?> get props => [category];
 }
 
-class LoadFavoriteMediaItems extends MediaEvent {}
-
 class AddMediaItem extends MediaEvent {
   final String title;
   final String? description;
   final String filePath;
   final MediaCategory category;
   final String? sourceUrl;
+  final String? thumbnailPath;
   final MediaType type;
   final int duration;
   final Uint8List? fileBytes; // For web platform file bytes
@@ -37,6 +40,7 @@ class AddMediaItem extends MediaEvent {
     required this.filePath,
     required this.category,
     this.sourceUrl,
+    this.thumbnailPath,
     required this.type,
     required this.duration,
     this.fileBytes,
@@ -49,6 +53,7 @@ class AddMediaItem extends MediaEvent {
     filePath,
     category,
     sourceUrl,
+    thumbnailPath,
     type,
     duration,
     fileBytes,

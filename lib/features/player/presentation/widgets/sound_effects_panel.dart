@@ -12,7 +12,8 @@ class SoundEffectsPanel extends StatefulWidget {
 class _SoundEffectsPanelState extends State<SoundEffectsPanel> {
   final SoundEffectsPlayer _soundPlayer = SoundEffectsPlayer();
 
-  // 简化的音效状态管理
+  static const _defaultVolume = 0.5;
+
   final Map<String, double> _effectVolumes = {
     'rain': 0.0,
     'ocean': 0.0,
@@ -20,223 +21,64 @@ class _SoundEffectsPanelState extends State<SoundEffectsPanel> {
     'birds': 0.0,
   };
 
-  // 保存原始设置用于取消时恢复
-  final Map<String, double> _originalEffectVolumes = {
-    'rain': 0.0,
-    'ocean': 0.0,
-    'wind_chimes': 0.0,
-    'birds': 0.0,
-  };
-
-  // 试听状态管理
-  final Map<String, bool> _previewingEffects = {
-    'rain': false,
-    'ocean': false,
-    'wind_chimes': false,
-    'birds': false,
-  };
-
   double _masterVolume = 0.5;
-  double _originalMasterVolume = 0.5;
   bool _isInitialized = false;
 
   @override
   void initState() {
     super.initState();
-    _checkAndInitialize();
+    _load();
   }
 
-  void _checkAndInitialize() async {
+  Future<void> _load() async {
     try {
-      // 检查音效播放器是否已正确初始化
-      final testVolumes = _soundPlayer.currentVolumes;
-      if (testVolumes.isEmpty) {
-        debugPrint('Sound effects player not initialized, initializing now...');
-        await _soundPlayer.initialize();
-      }
-
-      // 同步当前音效状态
-      _syncCurrentState();
-
-      if (mounted) {
-        setState(() {
-          _isInitialized = true;
-        });
-      }
-      debugPrint('Sound effects panel ready');
+      if (_soundPlayer.currentVolumes.isEmpty) await _soundPlayer.initialize();
     } catch (e) {
-      debugPrint('Failed to verify sound effects player: $e');
-      if (mounted) {
-        setState(() {
-          _isInitialized = true; // 即使失败也标记为已初始化
-        });
-      }
+      debugPrint('Failed to load sound effects: $e');
     }
-  }
-
-  // 同步当前音效状态
-  void _syncCurrentState() {
-    final currentVolumes = _soundPlayer.currentVolumes;
-    final currentMasterVolume = _soundPlayer.masterVolume;
-
+    if (!mounted) return;
     setState(() {
-      // 同步各个音效的音量状态
-      for (final entry in currentVolumes.entries) {
-        if (_effectVolumes.containsKey(entry.key)) {
-          _effectVolumes[entry.key] = entry.value;
-          _originalEffectVolumes[entry.key] = entry.value;
-        }
-      }
-
-      // 同步主音量
-      _masterVolume = currentMasterVolume;
-      _originalMasterVolume = currentMasterVolume;
+      _effectVolumes.addAll(_soundPlayer.currentVolumes);
+      _masterVolume = _soundPlayer.masterVolume;
+      _isInitialized = true;
     });
-
-    // 自动恢复当前选中音效的播放状态
-    _restoreCurrentlySelectedEffects();
-
-    debugPrint('Synced sound effects state: $_effectVolumes');
-    debugPrint('Synced master volume: $_masterVolume');
+    _updatePreview();
   }
 
-  // 恢复当前选中音效的播放状态
-  Future<void> _restoreCurrentlySelectedEffects() async {
-    try {
-      for (final entry in _effectVolumes.entries) {
-        if (entry.value > 0) {
-          // 标记为试听状态并开始播放
-          setState(() {
-            _previewingEffects[entry.key] = true;
-          });
+  void _updatePreview() => _soundPlayer.preview(_effectVolumes, _masterVolume);
 
-          // 恢复播放当前选中的音效
-          await _soundPlayer.previewEffect(entry.key, entry.value);
-          debugPrint('Restored playback for selected effect: ${entry.key}');
-        }
-      }
-    } catch (e) {
-      debugPrint('Error restoring selected effects playback: $e');
-    }
+  void _setEffectVolume(String effectId, double volume) {
+    setState(() => _effectVolumes[effectId] = volume);
+    _updatePreview();
   }
 
-  // 停止所有试听
-  Future<void> _stopAllPreviews() async {
-    try {
-      // 使用统一的停止预览方法，适用于所有平台
-      await _soundPlayer.stopPreview();
-      if (mounted) {
-        setState(() {
-          for (final effectId in _previewingEffects.keys) {
-            _previewingEffects[effectId] = false;
-          }
-        });
-      }
-    } catch (e) {
-      debugPrint('Error stopping all previews: $e');
-    }
-  }
+  void _toggleEffect(String effectId) => _setEffectVolume(
+    effectId,
+    _effectVolumes[effectId]! > 0 ? 0.0 : _defaultVolume,
+  );
 
-  // 切换音效选择状态并试听
-  Future<void> _toggleEffectSelection(String effectId) async {
-    final isSelected = (_effectVolumes[effectId] ?? 0.0) > 0;
-
-    if (isSelected) {
-      // 取消选择，停止试听
-      setState(() {
-        _effectVolumes[effectId] = 0.0;
-        _previewingEffects[effectId] = false;
-      });
-
-      // 停止预览播放
-      await _soundPlayer.stopPreview();
-
-      // 立即更新音效播放器状态以触发UI更新
-      await _soundPlayer.toggleEffect(effectId, 0.0);
-    } else {
-      // 先停止当前预览（一次只能预览一个音效）
-      await _stopAllPreviews();
-
-      // 选择音效，开始试听
-      setState(() {
-        _effectVolumes[effectId] = 0.5;
-        _previewingEffects[effectId] = true;
-      });
-
-      // 开始试听当前音效
-      await _soundPlayer.previewEffect(effectId, 0.5);
-      debugPrint('Started previewing effect: $effectId');
-    }
-  }
-
-  // 确认设置
   Future<void> _confirmSettings() async {
-    try {
-      // 停止所有试听
-      await _stopAllPreviews();
-
-      // 应用选择的音效设置
-      for (final entry in _effectVolumes.entries) {
-        await _soundPlayer.toggleEffect(entry.key, entry.value);
-      }
-
-      // 应用主音量设置
-      await _soundPlayer.setMasterVolume(_masterVolume);
-
-      debugPrint('Sound effects confirmed with settings: $_effectVolumes');
-      debugPrint('Master volume: $_masterVolume');
-
-      // 显示确认消息
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context)!.soundEffectsSettingsSaved,
-            ),
-            duration: const Duration(seconds: 2),
-            backgroundColor: Theme.of(context).colorScheme.primary,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
-        Navigator.of(context).pop();
-      }
-    } catch (e) {
-      debugPrint('Error confirming settings: $e');
-    }
-  }
-
-  // 取消设置
-  Future<void> _cancelSettings() async {
-    try {
-      // 停止所有试听
-      await _stopAllPreviews();
-
-      // 恢复原始设置
-      for (final entry in _originalEffectVolumes.entries) {
-        await _soundPlayer.toggleEffect(entry.key, entry.value);
-      }
-
-      // 恢复原始主音量
-      await _soundPlayer.setMasterVolume(_originalMasterVolume);
-
-      if (mounted) {
-        Navigator.of(context).pop();
-      }
-    } catch (e) {
-      debugPrint('Error canceling settings: $e');
-      if (mounted) {
-        Navigator.of(context).pop();
-      }
-    }
+    await _soundPlayer.applySettings(
+      _effectVolumes,
+      masterVolume: _masterVolume,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppLocalizations.of(context)!.soundEffectsSettingsSaved),
+        duration: const Duration(seconds: 2),
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+    Navigator.of(context).pop();
   }
 
   @override
   void dispose() {
-    // 停止所有试听
-    _stopAllPreviews();
+    // 试听不会保存，关闭面板就回到已保存的设置
+    _soundPlayer.stopPreview();
     super.dispose();
   }
 
@@ -276,6 +118,7 @@ class _SoundEffectsPanelState extends State<SoundEffectsPanel> {
     // 显示加载状态
     if (!_isInitialized) {
       return Center(
+        heightFactor: 1,
         child: Padding(
           padding: const EdgeInsets.all(40.0),
           child: Column(
@@ -290,7 +133,7 @@ class _SoundEffectsPanelState extends State<SoundEffectsPanel> {
       );
     }
 
-    return Column(
+    final settings = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Background Sound Effects Section
@@ -342,15 +185,13 @@ class _SoundEffectsPanelState extends State<SoundEffectsPanel> {
                 final effect = effects[index];
                 final effectId = effect['id'] as String;
                 final isSelected = (_effectVolumes[effectId] ?? 0.0) > 0;
-                final isPreviewing = _previewingEffects[effectId] ?? false;
 
                 return _SoundEffectButton(
                   effect: effectId,
                   name: effect['name'] as String,
                   icon: effect['icon'] as IconData,
                   isSelected: isSelected,
-                  isPreviewing: isPreviewing,
-                  onTap: () => _toggleEffectSelection(effectId),
+                  onTap: () => _toggleEffect(effectId),
                 );
               },
             );
@@ -380,21 +221,39 @@ class _SoundEffectsPanelState extends State<SoundEffectsPanel> {
             overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
             trackHeight: 4,
           ),
-          child: Slider(
-            value: _masterVolume,
-            onChanged: (value) async {
-              setState(() {
-                _masterVolume = value;
-              });
-
-              // 立即应用音量变化到正在播放的音效
-              await _soundPlayer.setMasterVolume(value);
-            },
-            min: 0.0,
-            max: 1.0,
+          child: Column(
+            children: [
+              _VolumeRow(
+                label: localizations.soundEffectsMasterVolume,
+                value: _masterVolume,
+                min: 0,
+                onChanged: (value) {
+                  setState(() => _masterVolume = value);
+                  _updatePreview();
+                },
+              ),
+              for (final effect in effects)
+                if (_effectVolumes[effect['id']]! > 0)
+                  _VolumeRow(
+                    label: effect['name'] as String,
+                    value: _effectVolumes[effect['id']]!,
+                    // 拖到 0 等于取消选择，滑块会突然消失
+                    min: 0.05,
+                    onChanged: (value) =>
+                        _setEffectVolume(effect['id'] as String, value),
+                  ),
+            ],
           ),
         ),
-        const SizedBox(height: 24),
+      ],
+    );
+
+    // 按钮固定在底部，选的音效再多也不会被挤出去
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: SingleChildScrollView(child: settings)),
+        const SizedBox(height: 16),
 
         // Action Buttons
         Row(
@@ -402,7 +261,7 @@ class _SoundEffectsPanelState extends State<SoundEffectsPanel> {
             // Cancel Button
             Expanded(
               child: OutlinedButton(
-                onPressed: _cancelSettings,
+                onPressed: () => Navigator.of(context).pop(),
                 style: OutlinedButton.styleFrom(
                   side: BorderSide(
                     color: isDark ? Colors.white54 : Colors.grey,
@@ -451,12 +310,49 @@ class _SoundEffectsPanelState extends State<SoundEffectsPanel> {
   }
 }
 
+class _VolumeRow extends StatelessWidget {
+  final String label;
+  final double value;
+  final double min;
+  final ValueChanged<double> onChanged;
+
+  const _VolumeRow({
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 88,
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.bodyMedium,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        Expanded(
+          child: Slider(
+            value: value.clamp(min, 1.0),
+            min: min,
+            onChanged: onChanged,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _SoundEffectButton extends StatelessWidget {
   final String effect;
   final String name;
   final IconData icon;
   final bool isSelected;
-  final bool isPreviewing;
   final VoidCallback onTap;
 
   const _SoundEffectButton({
@@ -464,7 +360,6 @@ class _SoundEffectButton extends StatelessWidget {
     required this.name,
     required this.icon,
     required this.isSelected,
-    required this.isPreviewing,
     required this.onTap,
   });
 
@@ -483,14 +378,12 @@ class _SoundEffectButton extends StatelessWidget {
           decoration: BoxDecoration(
             color: isSelected
                 ? const Color(0xFF32B8C6)
-                : (isPreviewing
-                      ? const Color(0xFF32B8C6).withValues(alpha: 0.3)
-                      : (isDark
-                            ? const Color(0xFF3A4A5C)
-                            : Colors.grey.withValues(alpha: 0.1))),
+                : (isDark
+                      ? const Color(0xFF3A4A5C)
+                      : Colors.grey.withValues(alpha: 0.1)),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: isSelected || isPreviewing
+              color: isSelected
                   ? const Color(0xFF32B8C6)
                   : (isDark
                         ? Colors.white.withValues(alpha: 0.2)
@@ -526,17 +419,6 @@ class _SoundEffectButton extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (isPreviewing) ...[
-                const SizedBox(height: 2),
-                Container(
-                  width: 16,
-                  height: 2,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.8),
-                    borderRadius: BorderRadius.circular(1),
-                  ),
-                ),
-              ],
             ],
           ),
         ),

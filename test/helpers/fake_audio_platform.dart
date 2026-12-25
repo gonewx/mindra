@@ -14,6 +14,7 @@ class FakeAudioPlatform extends AudioplayersPlatformInterface {
   final events = <String, StreamController<AudioEvent>>{};
   final sources = <String>[];
   final resumed = <String>[];
+  final seeks = <Duration>[];
   final _source = <String, String>{};
   final _base = <String, Duration>{};
   final _clock = <String, Stopwatch>{};
@@ -49,6 +50,33 @@ class FakeAudioPlatform extends AudioplayersPlatformInterface {
     _clock[playerId]?.reset();
   }
 
+  /// 打不开的源
+  final broken = <String>{};
+
+  /// 正在播放的源及其音量
+  Map<String, double> get playingVolumes => {
+    for (final entry in _clock.entries)
+      if (entry.value.isRunning)
+        _source[entry.key] ?? '': _volume[entry.key] ?? 1.0,
+  };
+  final _volume = <String, double>{};
+
+  @override
+  Future<void> setVolume(String playerId, double volume) async =>
+      _volume[playerId] = volume;
+
+  /// 正在播放的源中途断开。安卓有时先报错再报“播完”，有时只报“播完”
+  void failCurrent({required bool withError}) {
+    final id = _clock.entries.firstWhere((e) => e.value.isRunning).key;
+    _setPlaying(id, false);
+    if (withError) {
+      scheduleMicrotask(
+        () => events[id]!.addError(Exception('MEDIA_ERROR_IO')),
+      );
+    }
+    _emit(id, const AudioEvent(eventType: AudioEventType.complete));
+  }
+
   /// 当前正在播放的播放器自然播完
   void completeCurrent() {
     final id = _clock.entries.firstWhere((e) => e.value.isRunning).key;
@@ -73,6 +101,12 @@ class FakeAudioPlatform extends AudioplayersPlatformInterface {
     bool? isLocal,
     String? mimeType,
   }) async {
+    if (broken.contains(url)) {
+      scheduleMicrotask(
+        () => events[playerId]!.addError(Exception('cannot open')),
+      );
+      return;
+    }
     _source[playerId] = url;
     sources.add(url);
     _reset(playerId);
@@ -100,6 +134,7 @@ class FakeAudioPlatform extends AudioplayersPlatformInterface {
   @override
   Future<void> seek(String playerId, Duration position) async {
     _reset(playerId, position);
+    seeks.add(position);
     _emit(playerId, const AudioEvent(eventType: AudioEventType.seekComplete));
   }
 

@@ -29,6 +29,10 @@ class GlobalPlayerService extends ChangeNotifier {
   StreamSubscription? _durationSubscription;
   StreamSubscription? _playerStateSubscription;
   StreamSubscription? _bufferProgressSubscription;
+  StreamSubscription? _playbackFailureSubscription;
+
+  /// 播放中途出错的位置，重新加载同一素材后从这里继续
+  ({String mediaId, Duration position})? _failedAt;
 
   // Playback state
   bool _isPlaying = false;
@@ -152,6 +156,14 @@ class GlobalPlayerService extends ChangeNotifier {
       return;
     }
 
+    // 链接或文件可能刚被编辑过，不能继续用旧的
+    if (_currentMedia?.id == mediaId && _isMediaReady) {
+      final latest = await _mediaDataSource.getMediaItemById(mediaId);
+      if (latest != null && latest.filePath != _currentMedia?.filePath) {
+        _isMediaReady = false;
+      }
+    }
+
     // 检查是否是相同的媒体
     if (isMediaLoaded(mediaId)) {
       final status = getCurrentMediaStatus();
@@ -172,6 +184,22 @@ class GlobalPlayerService extends ChangeNotifier {
     // 不同媒体，需要加载
     debugPrint('PrepareMediaForPlayer: Loading new media: $mediaId');
     await loadMedia(mediaId, autoPlay: autoPlay);
+  }
+
+  /// 开始冥想：播放当前素材，没有就播最近听的，再没有就播第一个。
+  /// 素材库为空时返回 false。
+  Future<bool> startMeditation() async {
+    await initialize();
+    final items = await _mediaDataSource.getMediaItems();
+    if (items.isEmpty) return false;
+    final ids = {for (final item in items) item.id};
+    final recent = await _mediaDataSource.getRecentMediaItems(1);
+    // 当前素材可能已从素材库删除
+    final mediaId = ids.contains(_currentMedia?.id)
+        ? _currentMedia!.id
+        : recent.firstOrNull?.id ?? items.first.id;
+    await prepareMediaForPlayer(mediaId, autoPlay: true);
+    return true;
   }
 
   Future<void> initialize() async {
@@ -494,6 +522,10 @@ class GlobalPlayerService extends ChangeNotifier {
       _handlePlayerStateChange(state);
     });
 
+    _playbackFailureSubscription = _audioPlayer.playbackFailures.listen(
+      _handlePlaybackFailure,
+    );
+
     // Listen to buffer progress changes
     _bufferProgressSubscription = _audioPlayer.bufferProgressStream.listen((
       progress,
@@ -504,6 +536,38 @@ class GlobalPlayerService extends ChangeNotifier {
   }
 
   /// 自动切歌期间让系统控制保持“播放中”，见 [MindraAudioHandler.beginTrackSwitch]
+  /// 播放中途出错：停在当前位置并提示，再次播放时重新加载并接着听
+  void _handlePlaybackFailure(Object error) {
+    final media = _currentMedia;
+    if (media == null) return;
+    _failedAt = (
+      mediaId: media.id,
+      position: Duration(seconds: _currentPosition.toInt()),
+    );
+    _isMediaReady = false;
+    _isPlaying = false;
+    _isLoading = false;
+    _playerState = MindraPlayerState.paused;
+    _setTrackSwitching(false);
+    _saveLastPlayedPosition();
+    try {
+      audioHandler.updatePlaybackState(
+        isPlaying: false,
+        position: _failedAt!.position,
+        duration: Duration(seconds: _totalDuration.toInt()),
+        processingState: _mapPlayerStateToAudioProcessingState(_playerState),
+      );
+    } catch (e) {
+      debugPrint('Error syncing failure to AudioHandler: $e');
+    }
+    notifyListeners();
+    if (!_loadFailureController.isClosed) {
+      _loadFailureController.add(
+        MediaUnavailableException(media, cause: error),
+      );
+    }
+  }
+
   void _setTrackSwitching(bool switching) {
     try {
       switching
@@ -1220,6 +1284,17 @@ class GlobalPlayerService extends ChangeNotifier {
       // 加载期间可能已切到别的素材
       if (_currentMedia?.id == media.id) _isMediaReady = true;
 
+      final failedAt = _failedAt;
+      _failedAt = null;
+      if (failedAt != null && failedAt.mediaId == media.id) {
+        try {
+          await _audioPlayer.seek(failedAt.position);
+          _currentPosition = failedAt.position.inSeconds.toDouble();
+        } catch (e) {
+          debugPrint('Could not resume at failed position: $e');
+        }
+      }
+
       // 主动获取音频时长
       try {
         // 对于网络音频，给更多时间来加载
@@ -1447,6 +1522,7 @@ class GlobalPlayerService extends ChangeNotifier {
     _currentIndex = 0;
     _isFavorited = false;
     _isMediaReady = false;
+    _failedAt = null;
     if (_isInitialized) await _audioPlayer.stop();
     await _soundEffectsPlayer.resetSettings();
     AudioFocusManager().notifyMainAudioStopped();
@@ -1479,6 +1555,13 @@ class GlobalPlayerService extends ChangeNotifier {
   }
 
   Future<void> seek(Duration position) async {
+    if (!_isMediaReady && _currentMedia != null) {
+      // 还没加载好，先记下位置，加载后从这里开始
+      _failedAt = (mediaId: _currentMedia!.id, position: position);
+      _currentPosition = position.inSeconds.toDouble();
+      notifyListeners();
+      return;
+    }
     await _sampleListening(); // 先结算拖动之前听的时间
     await _audioPlayer.seek(position, showBuffering: true); // 用户拖拽显示缓冲
     _listeningClock.rebase(position);
@@ -2475,11 +2558,18 @@ class GlobalPlayerService extends ChangeNotifier {
 
     _sleepTimer?.cancel();
     _loadFailureController.close();
-    await _playingSubscription?.cancel();
-    await _positionSubscription?.cancel();
-    await _durationSubscription?.cancel();
-    await _playerStateSubscription?.cancel();
-    await _bufferProgressSubscription?.cancel();
+    // 同时取消：逐个等待的话，后面的订阅在 dispose 之后还会收到事件
+    await Future.wait([
+      for (final subscription in [
+        _playingSubscription,
+        _positionSubscription,
+        _durationSubscription,
+        _playerStateSubscription,
+        _bufferProgressSubscription,
+        _playbackFailureSubscription,
+      ])
+        if (subscription != null) subscription.cancel(),
+    ]);
 
     // 在dispose前保存状态
     try {

@@ -11,6 +11,7 @@ import '../../../../core/constants/media_category.dart';
 import '../../../../core/audio/audio_player.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/storage/media_file_store.dart';
+import '../../../../core/utils/web_link.dart';
 
 class AddMediaDialog extends StatefulWidget {
   final MediaItem? editingMedia; // 如果不为null，则为编辑模式
@@ -53,6 +54,7 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
   String? _selectedFileName;
   Uint8List? _selectedFileBytes;
   bool _isLoadingDuration = false;
+  bool _isCheckingLink = false;
   bool _isSourceMissing = false; // 编辑模式下，原文件已丢失
 
   List<MediaCategory> get _categories {
@@ -473,7 +475,7 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
                           ),
                         ),
                       ],
-                    ] else if (!_isEditMode)
+                    ] else if (!_isFromFile)
                       TextField(
                         controller: _urlController,
                         style: TextStyle(
@@ -930,7 +932,9 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton(
-                      onPressed: _isEditMode ? _updateMedia : _addMedia,
+                      onPressed: _isCheckingLink
+                          ? null
+                          : (_isEditMode ? _updateMedia : _addMedia),
                       style: ElevatedButton.styleFrom(
                         minimumSize: const Size(0, 48),
                         backgroundColor: isDark
@@ -942,7 +946,11 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
                         ),
                       ),
                       child: Text(
-                        _isEditMode ? l10n.dialogUpdate : l10n.dialogSave,
+                        _isCheckingLink
+                            ? l10n.dialogCheckingLink
+                            : _isEditMode
+                            ? l10n.dialogUpdate
+                            : l10n.dialogSave,
                       ),
                     ),
                   ),
@@ -1070,7 +1078,7 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
     }
   }
 
-  void _addMedia() {
+  Future<void> _addMedia() async {
     final l10n = AppLocalizations.of(context)!;
 
     if (_titleController.text.isEmpty) {
@@ -1135,11 +1143,22 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
       }
     }
 
-    final filePath = _isFromFile ? _selectedFilePath! : _urlController.text;
-    // 部分系统的文件选择器不按扩展名过滤，本地文件也要检查
-    if (_isVideo(_isFromFile ? _selectedFileName ?? filePath : filePath)) {
-      _showVideoNotSupported();
-      return;
+    final cover = _readCover();
+    if (cover == null) return;
+
+    final String filePath;
+    if (_isFromFile) {
+      filePath = _selectedFilePath!;
+      // 部分系统的文件选择器不按扩展名过滤，本地文件也要检查
+      if (_isVideo(_selectedFileName ?? filePath)) {
+        _showError(l10n.dialogVideoNotSupported);
+        return;
+      }
+    } else {
+      final link = await _checkLink();
+      if (link == null || !mounted) return;
+      filePath = link.url;
+      if (duration == 0) duration = link.duration?.inSeconds ?? 0;
     }
 
     // Add media item using BLoC
@@ -1155,7 +1174,8 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
             : _descriptionController.text,
         filePath: filePath,
         category: _selectedCategory!,
-        sourceUrl: _isFromFile ? null : _urlController.text,
+        sourceUrl: _isFromFile ? null : filePath,
+        thumbnailPath: cover.isEmpty ? null : cover,
         type: MediaType.audio,
         duration: duration,
         fileBytes: kIsWeb && _isFromFile
@@ -1184,10 +1204,10 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
     'webm',
   ].contains(path.split(RegExp('[?#]')).first.split('.').last.toLowerCase());
 
-  void _showVideoNotSupported() {
+  void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(AppLocalizations.of(context)!.dialogVideoNotSupported),
+        content: Text(message),
         backgroundColor: Theme.of(context).colorScheme.error,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -1195,7 +1215,49 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
     );
   }
 
-  void _updateMedia() {
+  /// 封面网址，没填时为空字符串；填得不对时提示并返回 null
+  String? _readCover() {
+    final text = _thumbnailController.text.trim();
+    // 没改过的旧值原样保留
+    if (text.isEmpty || text == widget.editingMedia?.thumbnailPath) return text;
+    final cover = normalizeWebLink(text);
+    if (cover == null) {
+      _showError(AppLocalizations.of(context)!.dialogCoverInvalid);
+    }
+    return cover;
+  }
+
+  /// 检查素材链接能否播放，不能时提示并返回 null
+  Future<({String url, Duration? duration})?> _checkLink() async {
+    final l10n = AppLocalizations.of(context)!;
+    final url = normalizeWebLink(_urlController.text);
+    if (url == null) {
+      _showError(l10n.dialogLinkInvalid);
+      return null;
+    }
+    if (_isVideo(url)) {
+      _showError(l10n.dialogVideoNotSupported);
+      return null;
+    }
+    setState(() => _isCheckingLink = true);
+    try {
+      return (url: url, duration: await MindraAudioPlayer.probe(url));
+    } catch (e) {
+      debugPrint('Link is not playable: $e');
+      if (mounted) {
+        _showError(
+          url.startsWith('http://')
+              ? l10n.dialogLinkNeedsHttps
+              : l10n.dialogLinkUnplayable,
+        );
+      }
+      return null;
+    } finally {
+      if (mounted) setState(() => _isCheckingLink = false);
+    }
+  }
+
+  Future<void> _updateMedia() async {
     final l10n = AppLocalizations.of(context)!;
 
     if (_titleController.text.isEmpty) {
@@ -1235,8 +1297,20 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
 
     final replacement = _isSourceMissing ? _selectedFilePath : null;
     if (replacement != null && _isVideo(_selectedFileName ?? replacement)) {
-      _showVideoNotSupported();
+      _showError(l10n.dialogVideoNotSupported);
       return;
+    }
+    final cover = _readCover();
+    if (cover == null) return;
+
+    String? newUrl;
+    if (!_isFromFile &&
+        _urlController.text.trim() != widget.editingMedia!.sourceUrl) {
+      final link = await _checkLink();
+      if (link == null || !mounted) return;
+      newUrl = link.url;
+      // 换了内容，旧时长不再适用
+      duration = link.duration?.inSeconds ?? duration;
     }
     final updatedMedia = widget.editingMedia!.copyWith(
       type: replacement == null ? null : MediaType.audio,
@@ -1245,9 +1319,9 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
           ? null
           : _descriptionController.text,
       category: _selectedCategory!,
-      thumbnailPath: _thumbnailController.text.isEmpty
-          ? null
-          : _thumbnailController.text,
+      thumbnailPath: cover,
+      filePath: newUrl,
+      sourceUrl: newUrl,
       duration: duration,
     );
 

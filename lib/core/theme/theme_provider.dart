@@ -11,7 +11,8 @@ class ThemeProvider extends ChangeNotifier {
 
   AppThemeMode _themeMode = AppThemeMode.dark; // 默认使用深色主题
   Locale? _locale; // 初始为 null，在 initialize 时设置为系统语言
-  double _cardSpacing = 8.0; // 默认卡片间距 16px，匹配原型设计
+  static const defaultCardSpacing = 16.0;
+  double _cardSpacing = defaultCardSpacing;
   double _cardPadding = 20.0; // 默认卡片内边距 20px，匹配原型设计
 
   AppThemeMode get themeMode => _themeMode;
@@ -113,7 +114,7 @@ class ThemeProvider extends ChangeNotifier {
   Future<void> _loadCardSpacing() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      _cardSpacing = prefs.getDouble(_cardSpacingKey) ?? 16.0; // 默认 16px
+      _cardSpacing = prefs.getDouble(_cardSpacingKey) ?? defaultCardSpacing;
       notifyListeners();
     } catch (e) {
       debugPrint('Error loading card spacing: $e');

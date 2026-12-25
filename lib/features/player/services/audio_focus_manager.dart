@@ -56,8 +56,8 @@ class AudioFocusManager {
         stayAwake: false,
         contentType: AndroidContentType.sonification, // 使用音效类型
         usageType: AndroidUsageType.assistanceAccessibility, // 使用辅助类型
-        // 背景音效使用 gainTransientMayDuck，允许与主音频混合
-        audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+        // 不请求焦点：几个音效和主音频同时播放，互相抢焦点会把对方压低
+        audioFocus: AndroidAudioFocus.none,
       ),
     );
   }

@@ -34,6 +34,15 @@ class MindraAudioPlayer {
   double _bufferProgress = 0.0;
   bool _isNetworkSource = false;
   bool _hasSource = false;
+  bool _hasFailed = false; // 播放中途出错，直到重新设置源
+  Duration _lastPosition = Duration.zero; // 最近一次播放到的位置
+  Duration? _sourceDuration;
+  Timer? _bufferProgressTimer;
+
+  /// 播放中途出错（断网、文件损坏等），需要重新加载才能继续
+  final StreamController<Object> _failureController =
+      StreamController<Object>.broadcast();
+  Stream<Object> get playbackFailures => _failureController.stream;
 
   MindraAudioPlayer() {
     try {
@@ -125,6 +134,14 @@ class MindraAudioPlayer {
                 _audioFocusManager.notifyMainAudioStopped();
                 break;
               case PlayerState.completed:
+                // 安卓出错后会紧接着报“播完”，不能当成真的播完
+                if (_hasFailed) break;
+                if (_endedTooEarly) {
+                  _handlePlaybackError(
+                    Exception('Stream ended at $_lastPosition'),
+                  );
+                  break;
+                }
                 _currentState = MindraPlayerState.completed;
                 _playingController.add(false);
                 _positionController.add(Duration.zero);
@@ -149,9 +166,12 @@ class MindraAudioPlayer {
         },
       );
 
+      _audioPlayer!.eventStream.listen((_) {}, onError: _handlePlaybackError);
+
       // 监听时长变化
       _audioPlayer!.onDurationChanged.listen(
         (duration) {
+          _sourceDuration = duration;
           try {
             _durationController.add(duration);
           } catch (e) {
@@ -166,6 +186,8 @@ class MindraAudioPlayer {
       // 监听播放位置变化
       _audioPlayer!.onPositionChanged.listen(
         (position) {
+          if (_hasFailed) return;
+          _recordPosition(position);
           try {
             _positionController.add(position);
 
@@ -190,12 +212,42 @@ class MindraAudioPlayer {
     // 注意：不需要重复监听 onPlayerStateChanged，上面已经处理了所有状态转换
   }
 
+  /// 网络流中断时，安卓不报错，只报“播完”。离结尾还远就当作中断。
+  /// 时长可能是估算的，留 5%（至少 10 秒）的余量。
+  bool get _endedTooEarly {
+    final duration = _sourceDuration;
+    if (!_isNetworkSource || !_hasSource || duration == null) return false;
+    final margin = duration * 0.05;
+    const minMargin = Duration(seconds: 10);
+    return duration - _lastPosition > (margin > minMargin ? margin : minMargin);
+  }
+
+  void _recordPosition(Duration position) {
+    if (_currentState == MindraPlayerState.playing) _lastPosition = position;
+  }
+
+  void _handlePlaybackError(Object error) {
+    // 加载阶段的错误由 setUrl / setFilePath 抛出
+    if (!_hasSource) return;
+    debugPrint('Playback failed: $error');
+    _hasSource = false;
+    _hasFailed = true;
+    _currentState = MindraPlayerState.error;
+    // 后台没有位置事件，这里补一次，重试时才能从断开处接着播
+    if (_isNetworkSource) _positionController.add(_lastPosition);
+    _playingController.add(false);
+    _playerStateController.add(MindraPlayerState.error);
+    _audioFocusManager.notifyMainAudioStopped();
+    _failureController.add(error);
+  }
+
   void _updateBufferProgress(Duration currentPosition) {
     // 简单的缓冲进度估算
     // 对于网络音频，假设缓冲总是比当前播放位置稍微领先
     if (_audioPlayer != null) {
       _audioPlayer!.getDuration().then((duration) {
         if (duration != null && duration.inSeconds > 0) {
+          _sourceDuration = duration;
           final currentSeconds = currentPosition.inSeconds;
           final totalSeconds = duration.inSeconds;
 
@@ -217,6 +269,7 @@ class MindraAudioPlayer {
     debugPrint('Setting file path: $filePath');
     _isNetworkSource = false;
     _hasSource = false;
+    _hasFailed = false;
     _currentState = MindraPlayerState.loading;
     _playerStateController.add(MindraPlayerState.loading);
 
@@ -240,7 +293,10 @@ class MindraAudioPlayer {
 
     debugPrint('Setting URL: $url');
     _isNetworkSource = true;
+    _lastPosition = Duration.zero;
+    _sourceDuration = null;
     _hasSource = false;
+    _hasFailed = false;
     _currentState = MindraPlayerState.loading;
     _playerStateController.add(MindraPlayerState.loading);
 
@@ -283,7 +339,10 @@ class MindraAudioPlayer {
 
   void _startBufferProgressMonitoring() {
     // 定期更新缓冲进度
-    Timer.periodic(const Duration(milliseconds: 500), (timer) {
+    _bufferProgressTimer?.cancel();
+    _bufferProgressTimer = Timer.periodic(const Duration(milliseconds: 500), (
+      timer,
+    ) {
       if (_audioPlayer == null || _currentState == MindraPlayerState.disposed) {
         timer.cancel();
         return;
@@ -292,6 +351,7 @@ class MindraAudioPlayer {
       if (_isNetworkSource && _currentState != MindraPlayerState.stopped) {
         _audioPlayer!.getCurrentPosition().then((position) {
           if (position != null) {
+            _recordPosition(position);
             _updateBufferProgress(position);
           }
         });
@@ -399,6 +459,7 @@ class MindraAudioPlayer {
       'Seek to ${position.inSeconds}s (showBuffering: $showBuffering)',
     );
 
+    final previousState = _currentState;
     try {
       // 只有在明确需要时才显示缓冲状态（比如用户拖拽进度条）
       if (showBuffering && _isNetworkSource) {
@@ -407,11 +468,23 @@ class MindraAudioPlayer {
       }
 
       await _audioPlayer!.seek(position);
+      _lastPosition = position;
       debugPrint('Seek operation completed successfully');
     } catch (e) {
       debugPrint('Error during seek: $e');
       // 重新抛出错误，让调用者知道 seek 失败了
       rethrow;
+    } finally {
+      // 底层拖动完成后不会再报状态，期间没变过就恢复原状态
+      if (_currentState == MindraPlayerState.buffering) {
+        _currentState = switch (previousState) {
+          // 播完后又拖动，等于停在新位置
+          MindraPlayerState.completed ||
+          MindraPlayerState.buffering => MindraPlayerState.paused,
+          _ => previousState,
+        };
+        _playerStateController.add(_currentState);
+      }
     }
   }
 
@@ -472,25 +545,33 @@ class MindraAudioPlayer {
   /// 获取媒体文件时长而不加载
   static Future<Duration?> getMediaDuration(String path) async {
     try {
-      final tempPlayer = AudioPlayer();
-      Duration? duration;
-
-      if (path.startsWith('http://') || path.startsWith('https://')) {
-        await tempPlayer.setSourceUrl(path);
-      } else {
-        await tempPlayer.setSourceDeviceFile(path);
-      }
-
-      duration = await tempPlayer.getDuration();
-      await tempPlayer.dispose();
-      return duration;
+      return await probe(path);
     } catch (e) {
       debugPrint('Error getting media duration: $e');
       return null;
     }
   }
 
+  /// 试加载，打不开时抛出异常；能打开但时长未知时返回 null
+  static Future<Duration?> probe(
+    String path, {
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    final player = AudioPlayer();
+    try {
+      final isUrl = path.startsWith('http://') || path.startsWith('https://');
+      await (isUrl
+              ? player.setSourceUrl(path)
+              : player.setSourceDeviceFile(path))
+          .timeout(timeout);
+      return await player.getDuration();
+    } finally {
+      await player.dispose();
+    }
+  }
+
   Future<void> dispose() async {
+    _bufferProgressTimer?.cancel();
     try {
       // 首先停止播放
       if (_audioPlayer != null) {
@@ -512,6 +593,7 @@ class MindraAudioPlayer {
       await _durationController.close();
       await _playerStateController.close();
       await _bufferProgressController.close();
+      await _failureController.close();
 
       debugPrint('MindraAudioPlayer disposed successfully');
     } catch (e) {

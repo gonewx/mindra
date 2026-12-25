@@ -15,7 +15,11 @@ import 'package:mindra/features/media/presentation/bloc/media_event.dart';
 import 'package:mindra/features/media/presentation/bloc/media_state.dart';
 import 'package:mindra/features/media/presentation/pages/media_library_page.dart';
 import 'package:mindra/features/media/presentation/widgets/add_media_dialog.dart';
+import 'package:mindra/core/theme/theme_provider.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers/fake_audio_platform.dart';
 
 class _FakeRepository implements MediaRepository {
   @override
@@ -170,7 +174,10 @@ void main() {
     expect(find.text('Morning Calm'), findsOneWidget);
   });
 
-  testWidgets('添加网络素材：拒绝视频链接，音频链接照常添加', (tester) async {
+  testWidgets('添加网络素材：拒绝视频和打不开的链接，能播放的补全后保存', (tester) async {
+    final platform = FakeAudioPlatform.install()
+      ..broken.add('https://example.com/page');
+    platform.durations['https://example.com/a.mp3'] = 90000;
     await pump(tester, const AddMediaDialog());
     final l10n = AppLocalizations.forLocale(const Locale('en', 'US'));
     await tester.tap(find.text(l10n.dialogNetworkLink));
@@ -179,18 +186,112 @@ void main() {
     Future<void> submit(String url) async {
       await tester.enterText(find.byType(EditableText).at(0), url);
       await tester.enterText(find.byType(EditableText).at(1), 't');
-      await tester.ensureVisible(find.text(l10n.dialogSave));
+      await tester.enterText(
+        find.byType(EditableText).last,
+        'example.com/cover.jpg',
+      );
       await tester.tap(find.text(l10n.dialogSave));
-      await tester.pump(const Duration(milliseconds: 500));
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
     }
 
-    await submit('https://example.com/a.MP4?token=1');
-    expect(bloc.events.whereType<AddMediaItem>(), isEmpty);
-    expect(find.text(l10n.dialogVideoNotSupported), findsOneWidget);
+    Future<void> expectRejected(String url, String message) async {
+      ScaffoldMessenger.of(
+        tester.element(find.byType(AddMediaDialog)),
+      ).clearSnackBars();
+      await tester.pump(const Duration(milliseconds: 500));
+      await submit(url);
+      expect(find.text(message), findsOneWidget, reason: url);
+      expect(bloc.events.whereType<AddMediaItem>(), isEmpty, reason: url);
+    }
 
-    await submit('https://example.com/a.mp3');
+    await expectRejected(
+      'https://example.com/a.MP4?token=1',
+      l10n.dialogVideoNotSupported,
+    );
+    await expectRejected('not a link', l10n.dialogLinkInvalid);
+    await expectRejected('https://example.com/page', l10n.dialogLinkUnplayable);
+
+    await submit(' example.com/a.mp3 ');
     final added = bloc.events.whereType<AddMediaItem>().single;
     expect(added.filePath, 'https://example.com/a.mp3');
     expect(added.title, 't');
+    expect(added.sourceUrl, 'https://example.com/a.mp3');
+    expect(added.thumbnailPath, 'https://example.com/cover.jpg');
+    expect(added.duration, 90);
+  });
+
+  testWidgets('编辑网络素材：可以换链接、清空封面', (tester) async {
+    FakeAudioPlatform.install();
+    final media = MediaItem(
+      id: 'n',
+      title: 'n',
+      filePath: 'https://example.com/old.mp3',
+      sourceUrl: 'https://example.com/old.mp3',
+      thumbnailPath: 'https://example.com/old.jpg',
+      type: MediaType.audio,
+      category: MediaCategory.meditation,
+      duration: 10,
+      createdAt: DateTime(2026),
+    );
+    await pump(tester, AddMediaDialog(editingMedia: media));
+    await tester.pump(const Duration(milliseconds: 500));
+    final l10n = AppLocalizations.forLocale(const Locale('en', 'US'));
+    await tester.enterText(
+      find.byType(EditableText).first,
+      'https://example.com/new.mp3',
+    );
+    await tester.enterText(find.byType(EditableText).last, '');
+    await tester.tap(find.text(l10n.dialogUpdate));
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final updated = bloc.events.whereType<UpdateMediaItem>().single.mediaItem;
+    expect(updated.filePath, 'https://example.com/new.mp3');
+    expect(updated.sourceUrl, 'https://example.com/new.mp3');
+    expect(updated.duration, 60);
+    expect(updated.coverUrl, isNull);
+  });
+
+  testWidgets('收藏分类：按收藏加载，空列表有对应提示', (tester) async {
+    await pump(tester, const MediaLibraryPage());
+    final l10n = AppLocalizations.forLocale(const Locale('en', 'US'));
+    await tester.tap(find.text(l10n.mediaLibraryCategoryFavorites));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      (bloc.events.last as LoadMediaItemsByCategory).category,
+      LoadMediaItemsByCategory.favorites,
+    );
+    bloc.show([]);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(l10n.mediaLibraryNoFavorites), findsOneWidget);
+  });
+
+  testWidgets('卡片间距：改设置后素材网格立即变化', (tester) async {
+    final theme = ThemeProvider();
+    await pump(
+      tester,
+      ChangeNotifierProvider.value(
+        value: theme,
+        child: const MediaLibraryPage(),
+      ),
+    );
+    bloc.show([item('a', 'A'), item('b', 'B')]);
+    await tester.pump(const Duration(milliseconds: 500));
+    double spacing() =>
+        (tester.widget<GridView>(find.byType(GridView)).gridDelegate
+                as SliverGridDelegateWithFixedCrossAxisCount)
+            .crossAxisSpacing;
+    expect(spacing(), 16);
+    await theme.setCardSpacing(32);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(spacing(), 32);
   });
 }

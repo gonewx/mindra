@@ -9,6 +9,7 @@ import '../../../../features/media/domain/entities/media_item.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/database/web_storage_helper.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/theme_provider.dart';
 import 'package:flutter/foundation.dart';
 
 // 组合会话和媒体信息的数据模型
@@ -38,7 +39,12 @@ class RecentSessionWithMedia {
 }
 
 class RecentSessionsList extends StatefulWidget {
-  const RecentSessionsList({super.key});
+  final double spacing;
+
+  const RecentSessionsList({
+    super.key,
+    this.spacing = ThemeProvider.defaultCardSpacing,
+  });
 
   @override
   State<RecentSessionsList> createState() => _RecentSessionsListState();
@@ -236,7 +242,7 @@ class _RecentSessionsListState extends State<RecentSessionsList> {
 
         return Padding(
           padding: EdgeInsets.only(
-            bottom: index < _recentSessions.length - 1 ? 4 : 0,
+            bottom: index < _recentSessions.length - 1 ? widget.spacing / 4 : 0,
           ),
           child: AnimatedMediaCard(
             title: sessionWithMedia.displayTitle,

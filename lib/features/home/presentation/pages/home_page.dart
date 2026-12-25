@@ -90,7 +90,7 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 32), // --space-32: 32px
             // Quick Actions
-            const QuickActionsGrid(),
+            QuickActionsGrid(spacing: themeProvider.cardSpacing),
             const SizedBox(height: 32), // --space-32: 32px
             // Recent Sessions
             Text(
@@ -101,7 +101,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             const SizedBox(height: 16),
-            const RecentSessionsList(),
+            RecentSessionsList(spacing: themeProvider.cardSpacing),
             const SizedBox(height: 24),
           ],
         ),

@@ -20,6 +20,11 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
 
   final _uuid = const Uuid();
 
+  /// 界面当前选中的分类，增删改之后按它刷新
+  String _currentCategory = LoadMediaItemsByCategory.all;
+
+  void _reloadCurrent() => add(LoadMediaItemsByCategory(_currentCategory));
+
   MediaBloc({
     required AddMediaUseCase addMediaUseCase,
     required GetMediaItemsUseCase getMediaItemsUseCase,
@@ -38,7 +43,6 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
        super(MediaInitial()) {
     on<LoadMediaItems>(_onLoadMediaItems);
     on<LoadMediaItemsByCategory>(_onLoadMediaItemsByCategory);
-    on<LoadFavoriteMediaItems>(_onLoadFavoriteMediaItems);
     on<AddMediaItem>(_onAddMediaItem);
     on<UpdateMediaItem>(_onUpdateMediaItem);
     on<ToggleFavorite>(_onToggleFavorite);
@@ -49,6 +53,7 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
     LoadMediaItems event,
     Emitter<MediaState> emit,
   ) async {
+    _currentCategory = LoadMediaItemsByCategory.all;
     const maxRetries = 3;
     int retryCount = 0;
 
@@ -97,30 +102,16 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
         throw ArgumentError('Category cannot be empty');
       }
 
-      final mediaItems = await _getMediaItemsByCategoryUseCase(event.category);
+      _currentCategory = event.category;
+      final mediaItems = event.category == LoadMediaItemsByCategory.favorites
+          ? await _getFavoriteMediaItemsUseCase()
+          : await _getMediaItemsByCategoryUseCase(event.category);
       emit(MediaLoaded(mediaItems, currentCategory: event.category));
     } catch (e) {
       final errorMessage = _getErrorMessage(e, '加载分类媒体项目');
       emit(MediaError(errorMessage));
       if (kDebugMode) {
         print('Error loading media items by category ${event.category}: $e');
-      }
-    }
-  }
-
-  Future<void> _onLoadFavoriteMediaItems(
-    LoadFavoriteMediaItems event,
-    Emitter<MediaState> emit,
-  ) async {
-    try {
-      emit(MediaLoading());
-      final mediaItems = await _getFavoriteMediaItemsUseCase();
-      emit(MediaLoaded(mediaItems, currentCategory: '收藏'));
-    } catch (e) {
-      final errorMessage = _getErrorMessage(e, '加载收藏媒体项目');
-      emit(MediaError(errorMessage));
-      if (kDebugMode) {
-        print('Error loading favorite media items: $e');
       }
     }
   }
@@ -180,6 +171,7 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
         duration: event.duration,
         createdAt: DateTime.now(),
         sourceUrl: event.sourceUrl?.trim(),
+        thumbnailPath: event.thumbnailPath,
       );
 
       try {
@@ -190,8 +182,7 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
       }
       emit(MediaAdded());
 
-      // Reload media items
-      add(LoadMediaItems());
+      _reloadCurrent();
     } catch (e) {
       final errorMessage = _getErrorMessage(e, '添加媒体项目');
       emit(MediaError(errorMessage));
@@ -231,17 +222,7 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
       await _updateMediaItemUseCase(mediaItem);
       emit(MediaUpdated());
 
-      // Reload current media items
-      if (state is MediaLoaded) {
-        final currentState = state as MediaLoaded;
-        if (currentState.currentCategory == '收藏') {
-          add(LoadFavoriteMediaItems());
-        } else {
-          add(LoadMediaItemsByCategory(currentState.currentCategory));
-        }
-      } else {
-        add(LoadMediaItems());
-      }
+      _reloadCurrent();
     } catch (e) {
       final errorMessage = _getErrorMessage(e, '更新媒体项目');
       emit(MediaError(errorMessage));
@@ -266,15 +247,7 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
       await _toggleFavoriteUseCase(event.id, event.isFavorite);
       emit(FavoriteToggled(event.id, event.isFavorite));
 
-      // Reload current media items
-      if (state is MediaLoaded) {
-        final currentState = state as MediaLoaded;
-        if (currentState.currentCategory == '收藏') {
-          add(LoadFavoriteMediaItems());
-        } else {
-          add(LoadMediaItemsByCategory(currentState.currentCategory));
-        }
-      }
+      _reloadCurrent();
     } catch (e) {
       final errorMessage = _getErrorMessage(e, '切换收藏状态');
       emit(MediaError(errorMessage));
@@ -299,13 +272,7 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
       await _deleteMediaItemUseCase(event.id);
       emit(MediaDeleted());
 
-      // Reload media items
-      if (state is MediaLoaded) {
-        final currentState = state as MediaLoaded;
-        add(LoadMediaItemsByCategory(currentState.currentCategory));
-      } else {
-        add(LoadMediaItems());
-      }
+      _reloadCurrent();
     } catch (e) {
       final errorMessage = _getErrorMessage(e, '删除媒体项目');
       emit(MediaError(errorMessage));

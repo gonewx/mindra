@@ -62,7 +62,7 @@ void main() {
     final player = GlobalPlayerService();
     addTearDown(player.dispose);
     await player.initialize();
-    await SoundEffectsPlayer().toggleEffect('rain', 0.7);
+    await SoundEffectsPlayer().applySettings({'rain': 0.7});
     await player.loadMedia('a');
     for (var i = 0; i < 100; i++) {
       if ((await DatabaseHelper.getAllMeditationSessions()).isNotEmpty) break;

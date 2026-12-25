@@ -798,7 +798,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 ? 400.0
                 : constraints.maxWidth - 32;
             final maxHeight = constraints.maxHeight > 600
-                ? 500.0
+                ? 580.0
                 : constraints.maxHeight - 100;
 
             return Container(
@@ -865,9 +865,7 @@ class _PlayerPageState extends State<PlayerPage> {
                   Flexible(
                     child: Container(
                       padding: const EdgeInsets.all(20),
-                      child: const SingleChildScrollView(
-                        child: SoundEffectsPanel(),
-                      ),
+                      child: const SoundEffectsPanel(),
                     ),
                   ),
                 ],
