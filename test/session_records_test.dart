@@ -16,22 +16,27 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  late Directory root;
+  final roots = <Directory>[];
   final l10n = AppLocalizations.forLocale(const Locale('en', 'US'));
   final day = DateTime.now().subtract(const Duration(days: 3));
 
   setUp(() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfiNoIsolate;
+    final root = Directory.systemTemp.createTempSync('mindra_records_');
+    roots.add(root);
+    await databaseFactory.setDatabasesPath(root.path);
     await DatabaseHelper.closeDatabase();
     await MeditationSessionManager.discardAll();
-    root = Directory.systemTemp.createTempSync('mindra_records_');
-    await databaseFactory.setDatabasesPath(root.path);
   });
 
-  tearDown(() async {
-    await DatabaseHelper.closeDatabase();
-    root.deleteSync(recursive: true);
+  tearDown(DatabaseHelper.closeDatabase);
+
+  // 每条用例后就删目录的话，还在后台打开数据库的代码会退到真实的 ~/.mindra
+  tearDownAll(() {
+    for (final root in roots) {
+      root.deleteSync(recursive: true);
+    }
   });
 
   Future<MeditationSession> insert(

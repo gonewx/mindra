@@ -14,16 +14,9 @@
 
 **文件位置**: `lib/core/config/app_config_service.dart`
 
-**主要功能**:
-- 管理应用的各种配置项，包括隐私政策URL
-- 支持本地存储和远程配置
-- 支持多语言URL配置
-- 自动从远程加载配置并缓存到本地
+**主要功能**: 按界面语言返回隐私政策的网址。网址固定写在应用里，不从网络获取配置。
 
-**核心方法**:
-- `initialize()` - 初始化配置服务
-- `getPrivacyPolicyUrl(locale)` - 根据语言环境获取隐私政策URL
-- `refreshRemoteConfig()` - 刷新远程配置
+**核心方法**: `getPrivacyPolicyUrl(locale)`，中文返回中文版网址，其他语言返回英文版。
 
 ### 2. 隐私政策页面 (PrivacyPolicyPage)
 
@@ -79,34 +72,7 @@
 
 ## 配置说明
 
-### 默认配置
-
-```dart
-static const Map<String, String> _defaultConfig = {
-  _privacyPolicyUrlKey: 'test_privacy_policy.md',
-  _termsOfServiceUrlKey: 'https://raw.githubusercontent.com/mindra-app/mindra/main/docs/terms_of_service_zh.md',
-  _remoteConfigUrlKey: 'https://raw.githubusercontent.com/mindra-app/mindra/main/config/app_config.json',
-};
-```
-
-### 多语言支持
-
-配置服务支持根据语言环境自动选择对应的URL：
-- 中文: `privacy_policy_url_zh`
-- 英文: `privacy_policy_url_en`
-- 默认: `privacy_policy_url`
-
-### 远程配置
-
-可以通过远程JSON配置文件动态更新隐私政策URL，配置格式：
-
-```json
-{
-  "privacy_policy_url": "https://example.com/privacy_policy.md",
-  "privacy_policy_url_zh": "https://example.com/privacy_policy_zh.md",
-  "privacy_policy_url_en": "https://example.com/privacy_policy_en.md"
-}
-```
+网址和修改方法见[隐私政策网址](privacy_policy_url_configuration_ZH.md)。
 
 ## 使用方法
 
@@ -116,8 +82,7 @@ static const Map<String, String> _defaultConfig = {
    - 在"关于"部分点击"隐私政策"
 
 2. **更新隐私政策URL**:
-   - 修改 `AppConfigService` 中的默认配置
-   - 或通过远程配置文件动态更新
+   - 修改 `AppConfigService` 中的网址并发布新版本
 
 3. **自定义样式**:
    - 修改 `PrivacyPolicyPage` 中的 `MarkdownStyleSheet` 配置
@@ -126,7 +91,6 @@ static const Map<String, String> _defaultConfig = {
 
 - **响应式设计**: 适配不同屏幕尺寸
 - **错误处理**: 完善的网络错误处理和用户反馈
-- **性能优化**: 配置缓存和异步加载
 - **用户体验**: 加载状态指示和重试功能
 - **可维护性**: 模块化设计，易于扩展和维护
 - **国际化**: 完整的多语言支持

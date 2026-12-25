@@ -116,6 +116,30 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
     super.dispose();
   }
 
+  bool get _isSearching => _searchController.text.trim().isNotEmpty;
+
+  void _onSearchChanged(String _) {
+    setState(() {
+      // 搜索结果只是一部分素材，不能拿来保存排序
+      if (_isSearching) _isDragSortMode = false;
+    });
+  }
+
+  /// 在当前分类里按标题、描述、标签和分类名过滤
+  List<MediaItem> _searchIn(List<MediaItem> items) {
+    if (!_isSearching) return items;
+    return items
+        .where(
+          (item) =>
+              item.matches(_searchController.text) ||
+              item.category
+                  .getDisplayName(context)
+                  .toLowerCase()
+                  .contains(_searchController.text.trim().toLowerCase()),
+        )
+        .toList();
+  }
+
   Widget _buildNormalHeader() {
     final theme = Theme.of(context);
     return Row(
@@ -136,7 +160,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
         Row(
           children: [
             // 拖动排序按钮（仅在列表视图时显示）
-            if (!_isGridView)
+            if (!_isGridView && !_isSearching)
               IconButton(
                 onPressed: _toggleDragSortMode,
                 icon: Icon(
@@ -342,10 +366,21 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
                           horizontal: 16,
                           vertical: 12,
                         ),
+                        suffixIcon: _searchController.text.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.clear),
+                                tooltip: AppLocalizations.of(
+                                  context,
+                                )?.mediaLibraryClearSearch,
+                                onPressed: () {
+                                  _searchController.clear();
+                                  _onSearchChanged('');
+                                },
+                              ),
                       ),
-                      onChanged: (value) {
-                        // TODO: Implement search
-                      },
+                      textInputAction: TextInputAction.search,
+                      onChanged: _onSearchChanged,
                     ),
                   ),
                 ),
@@ -494,7 +529,23 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
             ),
           );
         } else if (state is MediaLoaded) {
-          final mediaItems = state.mediaItems;
+          final mediaItems = _searchIn(state.mediaItems);
+
+          if (mediaItems.isEmpty && _isSearching) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.search_off, size: 64, color: Colors.grey),
+                  const SizedBox(height: 16),
+                  Text(
+                    AppLocalizations.of(context)!.mediaLibraryNoSearchResults,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ],
+              ),
+            );
+          }
 
           if (mediaItems.isEmpty) {
             return Center(
@@ -586,7 +637,7 @@ class _MediaLibraryViewState extends State<_MediaLibraryView> {
                 }
               },
             ),
-            if (!_isBatchDeleteMode)
+            if (!_isBatchDeleteMode && !_isSearching)
               Positioned(
                 bottom: 16,
                 left: 0,

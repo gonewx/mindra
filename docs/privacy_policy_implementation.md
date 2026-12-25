@@ -14,16 +14,9 @@ Added a privacy policy section to the personal center page that supports fetchin
 
 **File Location**: `lib/core/config/app_config_service.dart`
 
-**Main Functions**:
-- Manages various application configuration items, including privacy policy URLs
-- Supports local storage and remote configuration
-- Supports multi-language URL configuration
-- Automatically loads configuration from remote and caches locally
+**Main Functions**: Returns the privacy policy URL for the interface language. The URLs are fixed in the app; no configuration is fetched from the network.
 
-**Core Methods**:
-- `initialize()` - Initialize configuration service
-- `getPrivacyPolicyUrl(locale)` - Get privacy policy URL based on locale
-- `refreshRemoteConfig()` - Refresh remote configuration
+**Core Method**: `getPrivacyPolicyUrl(locale)` returns the Chinese URL for Chinese and the English URL for all other languages.
 
 ### 2. Privacy Policy Page (PrivacyPolicyPage)
 
@@ -79,34 +72,7 @@ Added a privacy policy section to the personal center page that supports fetchin
 
 ## Configuration Instructions
 
-### Default Configuration
-
-```dart
-static const Map<String, String> _defaultConfig = {
-  _privacyPolicyUrlKey: 'test_privacy_policy.md',
-  _termsOfServiceUrlKey: 'https://raw.githubusercontent.com/mindra-app/mindra/main/docs/terms_of_service_zh.md',
-  _remoteConfigUrlKey: 'https://raw.githubusercontent.com/mindra-app/mindra/main/config/app_config.json',
-};
-```
-
-### Multi-language Support
-
-The configuration service supports automatically selecting corresponding URLs based on locale:
-- Chinese: `privacy_policy_url_zh`
-- English: `privacy_policy_url_en`
-- Default: `privacy_policy_url`
-
-### Remote Configuration
-
-Privacy policy URLs can be dynamically updated through remote JSON configuration files. Configuration format:
-
-```json
-{
-  "privacy_policy_url": "https://example.com/privacy_policy.md",
-  "privacy_policy_url_zh": "https://example.com/privacy_policy_zh.md",
-  "privacy_policy_url_en": "https://example.com/privacy_policy_en.md"
-}
-```
+See [Privacy Policy URLs](privacy_policy_url_configuration.md) for the URLs and how to change them.
 
 ## Usage
 
@@ -116,8 +82,7 @@ Privacy policy URLs can be dynamically updated through remote JSON configuration
    - Click "Privacy Policy" in the "About" section
 
 2. **Update Privacy Policy URL**:
-   - Modify default configuration in `AppConfigService`
-   - Or update dynamically through remote configuration file
+   - Change the URL in `AppConfigService` and release a new version
 
 3. **Customize Styles**:
    - Modify `MarkdownStyleSheet` configuration in `PrivacyPolicyPage`
@@ -126,7 +91,6 @@ Privacy policy URLs can be dynamically updated through remote JSON configuration
 
 - **Responsive Design**: Adapts to different screen sizes
 - **Error Handling**: Complete network error handling and user feedback
-- **Performance Optimization**: Configuration caching and asynchronous loading
 - **User Experience**: Loading state indicators and retry functionality
 - **Maintainability**: Modular design, easy to extend and maintain
 - **Internationalization**: Complete multi-language support

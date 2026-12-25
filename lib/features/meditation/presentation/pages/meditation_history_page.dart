@@ -222,6 +222,17 @@ class _MeditationHistoryPageState extends State<MeditationHistoryPage> {
               ),
               const SizedBox(height: 32),
 
+              _WeeklyGoalCard(
+                completed: statistics.sessionsThisWeek(DateTime.now()),
+                goal: (_userGoal ?? UserGoal.defaultGoal()).weeklyGoalValue,
+                onTap: () => showGoalSettingsDialog(
+                  context,
+                  currentGoal: _userGoal,
+                  onGoalUpdated: _onGoalUpdated,
+                ),
+              ),
+              const SizedBox(height: 32),
+
               // Weekly Chart
               Container(
                 padding: const EdgeInsets.all(20),
@@ -384,6 +395,80 @@ class _StatCard extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _WeeklyGoalCard extends StatelessWidget {
+  final int completed;
+  final int goal;
+  final VoidCallback onTap;
+
+  const _WeeklyGoalCard({
+    required this.completed,
+    required this.goal,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final localizations = AppLocalizations.of(context)!;
+    final isReached = completed >= goal;
+
+    return Material(
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(16),
+      elevation: 2,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      localizations.goalsWeeklyGoal,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (isReached) ...[
+                    Icon(
+                      Icons.check_circle,
+                      size: 20,
+                      color: theme.colorScheme.secondary,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(
+                    localizations.goalsWeeklyProgress(completed, goal),
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              LinearProgressIndicator(
+                value: (completed / goal).clamp(0.0, 1.0),
+                minHeight: 8,
+                borderRadius: BorderRadius.circular(4),
+                color: isReached
+                    ? theme.colorScheme.secondary
+                    : theme.colorScheme.primary,
+                backgroundColor: theme.colorScheme.onSurface.withValues(
+                  alpha: 0.1,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

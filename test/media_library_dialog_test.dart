@@ -12,6 +12,7 @@ import 'package:mindra/features/media/domain/repositories/media_repository.dart'
 import 'package:mindra/features/media/domain/usecases/media_usecases.dart';
 import 'package:mindra/features/media/presentation/bloc/media_bloc.dart';
 import 'package:mindra/features/media/presentation/bloc/media_event.dart';
+import 'package:mindra/features/media/presentation/bloc/media_state.dart';
 import 'package:mindra/features/media/presentation/pages/media_library_page.dart';
 import 'package:mindra/features/media/presentation/widgets/add_media_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,6 +39,9 @@ class _RecordingBloc extends MediaBloc {
 
   @override
   void add(MediaEvent event) => events.add(event);
+
+  // ignore: invalid_use_of_visible_for_testing_member
+  void show(List<MediaItem> items) => emit(MediaLoaded(items));
 }
 
 void main() {
@@ -118,4 +122,75 @@ void main() {
       );
     });
   }
+
+  MediaItem item(String id, String title, {List<String> tags = const []}) =>
+      MediaItem(
+        id: id,
+        title: title,
+        filePath: '/$id.mp3',
+        type: MediaType.audio,
+        category: id == 'b' ? MediaCategory.sleep : MediaCategory.meditation,
+        duration: 60,
+        createdAt: DateTime(2026),
+        tags: tags,
+      );
+
+  testWidgets('搜索：按标题、标签、分类名过滤，无结果有提示，清除后恢复', (tester) async {
+    await pump(tester, const MediaLibraryPage());
+    bloc.show([
+      item('a', 'Morning Calm'),
+      item('b', 'Ocean', tags: ['Wave']),
+    ]);
+    await tester.pump(const Duration(milliseconds: 500));
+    final l10n = AppLocalizations.forLocale(const Locale('en', 'US'));
+
+    Future<void> search(String text) async {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await search(' calm ');
+    expect(find.text('Morning Calm'), findsOneWidget);
+    expect(find.text('Ocean'), findsNothing);
+
+    await search('wave');
+    expect(find.text('Ocean'), findsOneWidget);
+    expect(find.text('Morning Calm'), findsNothing);
+
+    await search(l10n.categorySleep.toLowerCase());
+    expect(find.text('Ocean'), findsOneWidget);
+    expect(find.text('Morning Calm'), findsNothing);
+
+    await search('zzz');
+    expect(find.text(l10n.mediaLibraryNoSearchResults), findsOneWidget);
+
+    await tester.tap(find.byTooltip(l10n.mediaLibraryClearSearch));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Ocean'), findsOneWidget);
+    expect(find.text('Morning Calm'), findsOneWidget);
+  });
+
+  testWidgets('添加网络素材：拒绝视频链接，音频链接照常添加', (tester) async {
+    await pump(tester, const AddMediaDialog());
+    final l10n = AppLocalizations.forLocale(const Locale('en', 'US'));
+    await tester.tap(find.text(l10n.dialogNetworkLink));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    Future<void> submit(String url) async {
+      await tester.enterText(find.byType(EditableText).at(0), url);
+      await tester.enterText(find.byType(EditableText).at(1), 't');
+      await tester.ensureVisible(find.text(l10n.dialogSave));
+      await tester.tap(find.text(l10n.dialogSave));
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await submit('https://example.com/a.MP4?token=1');
+    expect(bloc.events.whereType<AddMediaItem>(), isEmpty);
+    expect(find.text(l10n.dialogVideoNotSupported), findsOneWidget);
+
+    await submit('https://example.com/a.mp3');
+    final added = bloc.events.whereType<AddMediaItem>().single;
+    expect(added.filePath, 'https://example.com/a.mp3');
+    expect(added.title, 't');
+  });
 }

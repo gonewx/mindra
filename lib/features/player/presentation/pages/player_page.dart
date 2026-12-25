@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide RepeatMode;
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
@@ -718,23 +719,35 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
-  void _shareCurrentMedia() {
+  Future<void> _shareCurrentMedia() async {
     if (_currentMedia == null) return;
 
     final localizations = AppLocalizations.of(context)!;
 
-    final shareText =
-        '''
-${localizations.shareListeningTo(_currentMedia!.title)}
-  ${localizations.shareCategory(_currentMedia!.category.getDisplayName(context))}
-${_currentMedia!.description?.isNotEmpty == true ? localizations.shareDescription(_currentMedia!.description!) : ''}
+    final media = _currentMedia!;
+    final shareText = [
+      localizations.shareListeningTo(media.title),
+      localizations.shareCategory(media.category.getDisplayName(context)),
+      if (media.description?.isNotEmpty ?? false)
+        localizations.shareDescription(media.description!),
+      '',
+      localizations.shareAppSignature,
+    ].join('\n');
 
-${localizations.shareAppSignature}
-''';
-
-    // For Flutter web and mobile platforms, you would typically use the share_plus package
-    // For now, we'll copy to clipboard and show a message
-    _copyToClipboard(shareText);
+    try {
+      await Clipboard.setData(ClipboardData(text: shareText));
+    } catch (e) {
+      debugPrint('Error copying share text: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(localizations.shareCopyFailed),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
 
     showDialog(
       context: context,
@@ -756,12 +769,6 @@ ${localizations.shareAppSignature}
         ],
       ),
     );
-  }
-
-  void _copyToClipboard(String text) {
-    // TODO: Implement clipboard copy functionality
-    // This would typically use the clipboard package
-    debugPrint('Copying to clipboard: $text');
   }
 
   void _showTimerDialog() {

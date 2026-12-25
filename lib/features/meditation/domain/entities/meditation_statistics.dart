@@ -24,6 +24,15 @@ class MeditationStatistics extends Equatable {
     required this.monthlyRecords,
   });
 
+  /// [now] 所在的一周（周一开始）里有多少次冥想
+  int sessionsThisWeek(DateTime now) {
+    final monday = DateTime(now.year, now.month, now.day - (now.weekday - 1));
+    final nextMonday = DateTime(monday.year, monday.month, monday.day + 7);
+    return monthlyRecords
+        .where((r) => !r.date.isBefore(monday) && r.date.isBefore(nextMonday))
+        .fold(0, (sum, r) => sum + r.sessionCount);
+  }
+
   MeditationStatistics copyWith({
     int? streakDays,
     int? weeklyMinutes,

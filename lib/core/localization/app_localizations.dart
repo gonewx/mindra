@@ -42,7 +42,7 @@ class AppLocalizations {
       'clear_all_data_message':
           'This permanently deletes everything Mindra has saved on this device: meditation records and statistics, the media library and imported files, goals, reminders and settings.',
       'clear_all_data_desktop_note':
-          'Your original audio and video files are not deleted.',
+          'Your original media files are not deleted.',
       'clear_all_data_acknowledge': 'I understand this cannot be undone',
       'clear_all_data_success': 'All data has been cleared',
       'clear_all_data_failed':
@@ -94,7 +94,7 @@ class AppLocalizations {
       'player_now_playing': 'Now Playing',
       'player_no_material_selected': 'No Material Selected',
       'player_select_material_message':
-          'Please select an audio or video material from the media library first',
+          'Please select a material from the media library first',
       'player_shuffle_enabled': 'Shuffle enabled',
       'player_shuffle_disabled': 'Shuffle disabled',
       'player_repeat_mode': 'Repeat mode: {mode}',
@@ -159,6 +159,7 @@ class AppLocalizations {
       'share_description': 'Description: {description}',
       'share_app_signature': 'From Mindra Meditation App',
       'share_copied_to_clipboard': 'Share content copied to clipboard',
+      'share_copy_failed': 'Could not copy the share content',
       // Timer
       'timer_settings': 'Timer Settings',
       'timer_minutes_after': '{minutes} minutes later',
@@ -239,6 +240,7 @@ class AppLocalizations {
       'goals_settings_title': 'Goal Settings',
       'goals_daily_goal': 'Daily Goal',
       'goals_weekly_goal': 'Weekly Goal',
+      'goals_weekly_progress': '{done} of {goal} sessions this week',
       'goals_default_daily': '20 minutes',
       'goals_default_weekly': '7 times',
       'goals_select_label': 'Select {label}',
@@ -311,7 +313,9 @@ class AppLocalizations {
       'dialog_select_file': 'Select File',
       'dialog_file_selected': 'File Selected',
       'dialog_media_link': 'Media Link',
-      'dialog_media_link_hint': 'Enter audio or video network link',
+      'dialog_media_link_hint': 'Enter a direct audio link',
+      'dialog_video_not_supported':
+          'Video is not supported. Please choose an audio file or link.',
       'dialog_title': 'Title',
       'dialog_title_hint': 'Enter material title',
       'dialog_duration': 'Duration',
@@ -374,6 +378,8 @@ class AppLocalizations {
       // Media Library
       'media_library_title': 'Media Library',
       'media_library_search_hint': 'Search meditation materials...',
+      'media_library_clear_search': 'Clear search',
+      'media_library_no_search_results': 'No matching materials',
       'media_library_no_materials': 'No Materials',
       'media_library_add_materials_hint':
           'Click the top-right button to add materials',
@@ -451,7 +457,7 @@ class AppLocalizations {
       'clear_all_data': '清除所有数据',
       'clear_all_data_message':
           '将永久删除 Mindra 保存在本机的全部内容：冥想记录和统计、素材库及已导入的文件、目标、提醒和各项设置。',
-      'clear_all_data_desktop_note': '您自己的原始音视频文件不会被删除。',
+      'clear_all_data_desktop_note': '您自己的原始文件不会被删除。',
       'clear_all_data_acknowledge': '我知道此操作无法撤销',
       'clear_all_data_success': '所有数据已清除',
       'clear_all_data_failed': '部分数据未能清除，请重试',
@@ -499,7 +505,7 @@ class AppLocalizations {
       'player_initialization_failed': '初始化播放器失败: {error}',
       'player_now_playing': '播放中',
       'player_no_material_selected': '未选择素材',
-      'player_select_material_message': '请先在媒体库中选择一个音频或视频素材',
+      'player_select_material_message': '请先在媒体库中选择一个素材',
       'player_shuffle_enabled': '已开启随机播放',
       'player_shuffle_disabled': '已关闭随机播放',
       'player_repeat_mode': '重复模式：{mode}',
@@ -561,6 +567,7 @@ class AppLocalizations {
       'share_description': '描述：{description}',
       'share_app_signature': '来自 Mindra 冥想应用',
       'share_copied_to_clipboard': '分享内容已复制到剪贴板',
+      'share_copy_failed': '分享内容复制失败',
       // Timer
       'timer_settings': '定时设置',
       'timer_minutes_after': '{minutes} 分钟后',
@@ -634,6 +641,7 @@ class AppLocalizations {
       'goals_settings_title': '目标设置',
       'goals_daily_goal': '每日目标',
       'goals_weekly_goal': '每周目标',
+      'goals_weekly_progress': '本周 {done}/{goal} 次',
       'goals_default_daily': '20分钟',
       'goals_default_weekly': '7次',
       'goals_select_label': '选择{label}',
@@ -701,7 +709,8 @@ class AppLocalizations {
       'dialog_select_file': '选择文件',
       'dialog_file_selected': '已选择文件',
       'dialog_media_link': '媒体链接',
-      'dialog_media_link_hint': '请输入音频或视频的网络链接',
+      'dialog_media_link_hint': '请输入音频的网络链接',
+      'dialog_video_not_supported': '不支持视频，请选择音频文件或音频链接',
       'dialog_title': '标题',
       'dialog_title_hint': '请输入素材标题',
       'dialog_duration': '时长',
@@ -764,6 +773,8 @@ class AppLocalizations {
       // Media Library
       'media_library_title': '素材库',
       'media_library_search_hint': '搜索冥想素材...',
+      'media_library_clear_search': '清除搜索',
+      'media_library_no_search_results': '没有匹配的素材',
       'media_library_no_materials': '暂无素材',
       'media_library_add_materials_hint': '点击右上角按钮添加素材',
       'media_library_load_failed': '加载失败',
@@ -959,6 +970,7 @@ class AppLocalizations {
   // Share getters
   String get shareAppSignature => getString('share_app_signature');
   String get shareCopiedToClipboard => getString('share_copied_to_clipboard');
+  String get shareCopyFailed => getString('share_copy_failed');
 
   // Timer getters
   String get timerSettings => getString('timer_settings');
@@ -1052,6 +1064,9 @@ class AppLocalizations {
   String get goalsSettingsTitle => getString('goals_settings_title');
   String get goalsDailyGoal => getString('goals_daily_goal');
   String get goalsWeeklyGoal => getString('goals_weekly_goal');
+  String goalsWeeklyProgress(int done, int goal) => getString(
+    'goals_weekly_progress',
+  ).replaceAll('{done}', '$done').replaceAll('{goal}', '$goal');
   String get goalsDefaultDaily => getString('goals_default_daily');
   String get goalsDefaultWeekly => getString('goals_default_weekly');
   String get goalsInvalidFormat => getString('goals_invalid_format');
@@ -1131,6 +1146,7 @@ class AppLocalizations {
   String get dialogTitleRequired => getString('dialog_title_required');
   String get dialogFileRequired => getString('dialog_file_required');
   String get dialogUrlRequired => getString('dialog_url_required');
+  String get dialogVideoNotSupported => getString('dialog_video_not_supported');
   String get dialogDurationInvalid => getString('dialog_duration_invalid');
   String get dialogMaterialAdded => getString('dialog_material_added');
   String get dialogMediaUpdated => getString('dialog_media_updated');
@@ -1188,6 +1204,9 @@ class AppLocalizations {
   // Media Library getters
   String get mediaLibraryTitle => getString('media_library_title');
   String get mediaLibrarySearchHint => getString('media_library_search_hint');
+  String get mediaLibraryClearSearch => getString('media_library_clear_search');
+  String get mediaLibraryNoSearchResults =>
+      getString('media_library_no_search_results');
   String get mediaLibraryNoMaterials => getString('media_library_no_materials');
   String get mediaLibraryAddMaterialsHint =>
       getString('media_library_add_materials_hint');

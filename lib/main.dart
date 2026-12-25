@@ -10,7 +10,6 @@ import 'dart:async';
 import 'core/theme/theme_provider.dart';
 import 'core/router/app_router.dart';
 import 'core/di/injection_container.dart';
-import 'core/config/app_config_service.dart';
 import 'core/database/database_helper.dart';
 import 'core/database/database_health_checker.dart';
 import 'core/database/database_connection_manager.dart';
@@ -246,7 +245,6 @@ class _MindraAppState extends State<MindraApp> with WidgetsBindingObserver {
       // 并行初始化各个服务以提高启动速度
       await Future.wait([
         _initializeTheme(),
-        _initializeAppConfig(),
         _initializeDatabaseServices(),
         _initializeAudioServices(),
         _initializeOtherServices(),
@@ -262,11 +260,6 @@ class _MindraAppState extends State<MindraApp> with WidgetsBindingObserver {
   Future<void> _initializeTheme() async {
     await _themeProvider.initialize();
     debugPrint('Theme initialized');
-  }
-
-  Future<void> _initializeAppConfig() async {
-    await AppConfigService.initialize();
-    debugPrint('App config initialized');
   }
 
   Future<void> _initializeDatabaseServices() async {

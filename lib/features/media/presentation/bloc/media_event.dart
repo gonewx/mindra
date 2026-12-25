@@ -85,12 +85,3 @@ class DeleteMediaItem extends MediaEvent {
   @override
   List<Object?> get props => [id];
 }
-
-class SearchMediaItems extends MediaEvent {
-  final String query;
-
-  SearchMediaItems(this.query);
-
-  @override
-  List<Object?> get props => [query];
-}

@@ -43,7 +43,6 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
     on<UpdateMediaItem>(_onUpdateMediaItem);
     on<ToggleFavorite>(_onToggleFavorite);
     on<DeleteMediaItem>(_onDeleteMediaItem);
-    on<SearchMediaItems>(_onSearchMediaItems);
   }
 
   Future<void> _onLoadMediaItems(
@@ -312,41 +311,6 @@ class MediaBloc extends Bloc<MediaEvent, MediaState> {
       emit(MediaError(errorMessage));
       if (kDebugMode) {
         print('Error deleting media item ${event.id}: $e');
-      }
-    }
-  }
-
-  Future<void> _onSearchMediaItems(
-    SearchMediaItems event,
-    Emitter<MediaState> emit,
-  ) async {
-    try {
-      emit(MediaLoading());
-
-      // 验证搜索查询
-      if (event.query.trim().isEmpty) {
-        // 如果查询为空，返回所有项目
-        final allItems = await _getMediaItemsUseCase();
-        emit(MediaLoaded(allItems, currentCategory: '全部'));
-        return;
-      }
-
-      final allItems = await _getMediaItemsUseCase();
-      final query = event.query.trim().toLowerCase();
-
-      final filteredItems = allItems.where((item) {
-        return item.title.toLowerCase().contains(query) ||
-            item.category.name.toLowerCase().contains(query) ||
-            (item.description?.toLowerCase().contains(query) ?? false) ||
-            item.tags.any((tag) => tag.toLowerCase().contains(query));
-      }).toList();
-
-      emit(MediaLoaded(filteredItems, currentCategory: '搜索结果'));
-    } catch (e) {
-      final errorMessage = _getErrorMessage(e, '搜索媒体项目');
-      emit(MediaError(errorMessage));
-      if (kDebugMode) {
-        print('Error searching media items with query "${event.query}": $e');
       }
     }
   }

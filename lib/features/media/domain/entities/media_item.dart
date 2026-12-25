@@ -36,6 +36,16 @@ class MediaItem extends Equatable {
     this.sortIndex = 0,
   });
 
+  /// 标题、描述或标签是否包含 [query]，不区分大小写
+  bool matches(String query) {
+    final text = query.trim().toLowerCase();
+    return [
+      title,
+      ?description,
+      ...tags,
+    ].any((value) => value.toLowerCase().contains(text));
+  }
+
   MediaItem copyWith({
     String? id,
     String? title,

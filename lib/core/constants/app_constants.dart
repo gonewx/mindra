@@ -21,14 +21,6 @@ class AppConstants {
     'ogg',
   ];
 
-  static const List<String> supportedVideoFormats = [
-    'mp4',
-    'mov',
-    'avi',
-    'mkv',
-    'webm',
-  ];
-
   // Sound Effects
   static const List<String> soundEffects = [
     'rain',

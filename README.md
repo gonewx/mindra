@@ -24,7 +24,7 @@
 **Mindra** is a professional meditation and mindfulness application built with Flutter, supporting multi-platform deployment. The app name combines "Mind" (mind/thoughts) with "Mantra" (sacred utterance), incorporating a "Sandra"-style feminine ending to create an intimate yet mystical atmosphere, suggesting meditation and inner dialogue.
 
 ### 🎯 Core Values
-- 🎵 **Personalized Experience** - Support for local and network audio/video content import
+- 🎵 **Personalized Experience** - Support for local and network audio content import
 - 🧘 **Professional Features** - Complete meditation session management and progress tracking
 - 🎨 **Beautiful Interface** - Modern Material Design 3 design language
 - 🌍 **Multi-language Support** - Chinese and English bilingual interface
@@ -33,13 +33,13 @@
 ## 🚀 Main Features
 
 ### 📚 Content Management
-- **Local Import** - Import audio/video files from device storage
-- **Network Import** - Add network audio/video resources via URL
+- **Local Import** - Import audio files from device storage
+- **Network Import** - Add network audio via URL
 - **Smart Categorization** - Multiple categories including meditation, sleep, focus, relaxation
 - **Metadata Management** - Auto-fetch or manually edit content information
 
 ### 🎵 Meditation Player
-- **Multi-media Support** - Audio (MP3, AAC, WAV, FLAC, etc.) and video (MP4, MOV, etc.)
+- **Multi-format Support** - MP3, AAC, WAV, FLAC, M4A, OGG
 - **Advanced Playback Controls** - Play, pause, fast forward, rewind, loop playback
 - **Background Playback** - Support for audio background playback and screen-off playback
 - **Playback Memory** - Auto-record playback progress, resume from breakpoint
@@ -77,15 +77,13 @@
 - **Web Storage** - Browser storage (web)
 - **SharedPreferences** - User preference settings
 
-### Audio/Video Processing
+### Audio Processing
 - **AudioPlayers** - Audio playback engine
-- **VideoPlayer** - Video playback support
 - **AudioService** - Background audio service
 
 ### Network & Files
 - **Dio** - HTTP network requests
 - **FilePicker** - File picker
-- **YouTubeExplode** - Network video parsing
 
 ### UI Components
 - **Material Design 3** - Modern design language

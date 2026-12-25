@@ -6,6 +6,7 @@ import '../../domain/entities/media_item.dart';
 import '../bloc/media_bloc.dart';
 import '../bloc/media_event.dart';
 
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/constants/media_category.dart';
 import '../../../../core/audio/audio_player.dart';
 import '../../../../core/localization/app_localizations.dart';
@@ -960,12 +961,7 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
     try {
       final file = await FilePicker.pickFile(
         type: FileType.custom,
-        allowedExtensions: [
-          // Audio formats
-          'mp3', 'aac', 'wav', 'flac', 'm4a', 'ogg',
-          // Video formats
-          'mp4', 'mov', 'avi', 'mkv', 'webm',
-        ],
+        allowedExtensions: AppConstants.supportedAudioFormats,
       );
 
       if (file != null) {
@@ -1140,7 +1136,11 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
     }
 
     final filePath = _isFromFile ? _selectedFilePath! : _urlController.text;
-    final mediaType = _mediaTypeOf(filePath);
+    // 部分系统的文件选择器不按扩展名过滤，本地文件也要检查
+    if (_isVideo(_isFromFile ? _selectedFileName ?? filePath : filePath)) {
+      _showVideoNotSupported();
+      return;
+    }
 
     // Add media item using BLoC
     debugPrint(
@@ -1156,7 +1156,7 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
         filePath: filePath,
         category: _selectedCategory!,
         sourceUrl: _isFromFile ? null : _urlController.text,
-        type: mediaType,
+        type: MediaType.audio,
         duration: duration,
         fileBytes: kIsWeb && _isFromFile
             ? _selectedFileBytes
@@ -1175,12 +1175,24 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
     );
   }
 
-  // Determine media type based on file extension or URL
-  static MediaType _mediaTypeOf(String path) {
-    final extension = path.split('.').last.toLowerCase();
-    return const ['mp4', 'mov', 'avi', 'mkv', 'webm'].contains(extension)
-        ? MediaType.video
-        : MediaType.audio;
+  // 播放页只能放出视频的声音，所以不再接受视频
+  static bool _isVideo(String path) => const [
+    'mp4',
+    'mov',
+    'avi',
+    'mkv',
+    'webm',
+  ].contains(path.split(RegExp('[?#]')).first.split('.').last.toLowerCase());
+
+  void _showVideoNotSupported() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppLocalizations.of(context)!.dialogVideoNotSupported),
+        backgroundColor: Theme.of(context).colorScheme.error,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
   }
 
   void _updateMedia() {
@@ -1222,8 +1234,12 @@ class _AddMediaDialogState extends State<AddMediaDialog> {
     }
 
     final replacement = _isSourceMissing ? _selectedFilePath : null;
+    if (replacement != null && _isVideo(_selectedFileName ?? replacement)) {
+      _showVideoNotSupported();
+      return;
+    }
     final updatedMedia = widget.editingMedia!.copyWith(
-      type: replacement == null ? null : _mediaTypeOf(replacement),
+      type: replacement == null ? null : MediaType.audio,
       title: _titleController.text,
       description: _descriptionController.text.isEmpty
           ? null
