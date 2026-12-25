@@ -1,6 +1,5 @@
 class AppConstants {
   static const String appName = 'Mindra';
-  static const String appVersion = '1.0.0';
 
   // Database
   static const String databaseName = 'mindra.db';

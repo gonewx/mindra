@@ -6,7 +6,8 @@
 # IPA 由 scripts/ios_sync.sh 回传宿主，再由 appuploader 上传 TestFlight。
 #
 # 版本号方案（已与维护者确认）：
-#   - marketing version 取 pubspec.yaml 的 version（当前 1.0.0）
+#   - marketing version 由 scripts/app_version.sh 给出：以 git 标签为准，但不低于
+#     商店已有的 1.0.0。编译机上没有 .git，由宿主通过 MINDRA_BUILD_NAME 传入
 #   - build number 独立计数，读 ios/build_number.txt，从 1 重新起算，
 #     与 pubspec 的 +7 本地构建计数无关（pubspec 的 + 号部分不用于 iOS）
 #   - TestFlight 要求同 version 下 build number 严格递增：发新构建前
@@ -129,9 +130,8 @@ unlock_signing_keychain() {
 
 # ---- 版本号 ----------------------------------------------------------------
 read_versions() {
-    MARKETING_VERSION=$(sed -n 's/^version: *//p' pubspec.yaml | cut -d'+' -f1 | tr -d '[:space:]')
-    if [ -z "$MARKETING_VERSION" ]; then
-        log_error "无法从 pubspec.yaml 解析 version"
+    if ! MARKETING_VERSION=$(./scripts/app_version.sh); then
+        log_error "无法确定版本号"
         exit 1
     fi
     if [ -n "$BUILD_OVERRIDE" ]; then

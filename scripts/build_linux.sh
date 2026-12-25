@@ -209,7 +209,7 @@ run_tests() {
 build_linux() {
     log_info "构建 Linux 应用..."
     
-    local build_cmd="flutter build linux"
+    local build_cmd="flutter build linux --build-name=$BUILD_NAME"
     
     if [ "$BUILD_TYPE" = "release" ]; then
         build_cmd="$build_cmd --release"
@@ -336,7 +336,7 @@ verify_build() {
     # 检查可执行文件
     if [ -f "$build_dir/mindra" ] && [ -x "$build_dir/mindra" ]; then
         log_success "可执行文件验证通过"
-        ((verified++))
+        verified=$((verified + 1))
     else
         log_error "可执行文件不存在或无执行权限"
         return 1
@@ -345,34 +345,34 @@ verify_build() {
     # 检查共享库
     if [ -d "$build_dir/lib" ] && [ "$(find "$build_dir/lib" -name "*.so" | wc -l)" -gt 0 ]; then
         log_success "共享库验证通过"
-        ((verified++))
+        verified=$((verified + 1))
     else
         log_warning "共享库目录不存在或为空，但继续构建"
-        ((verified++))  # 仍然计为通过，因为有些构建可能不包含.so文件
+        verified=$((verified + 1))  # 仍然计为通过，因为有些构建可能不包含.so文件
     fi
     
     # 检查数据文件
     if [ -d "$build_dir/data" ]; then
         if [ -f "$build_dir/data/icudtl.dat" ]; then
             log_success "数据文件验证通过"
-            ((verified++))
+            verified=$((verified + 1))
         else
             log_warning "icudtl.dat 文件不存在，但数据目录存在"
             log_success "数据文件验证通过"
-            ((verified++))
+            verified=$((verified + 1))
         fi
     else
         log_warning "数据文件目录不存在，但继续构建"
-        ((verified++))  # 继续构建流程
+        verified=$((verified + 1))  # 继续构建流程
     fi
     
     # 检查 Flutter 资源
     if [ -d "$build_dir/data/flutter_assets" ]; then
         log_success "Flutter 资源验证通过"
-        ((verified++))
+        verified=$((verified + 1))
     else
         log_warning "Flutter 资源不存在，但继续构建"
-        ((verified++))  # 仍然计为通过，继续构建流程
+        verified=$((verified + 1))  # 仍然计为通过，继续构建流程
     fi
     
     log_info "验证计数: $verified/$total_checks"
@@ -509,6 +509,9 @@ main() {
     
     check_environment || exit 1
     update_version || exit 1
+    # 用 -v 指定了版本就用指定的，否则按 git 标签
+    BUILD_NAME=$(MINDRA_BUILD_NAME="${VERSION%%+*}" ./scripts/app_version.sh) || exit 1
+    log_info "版本: $BUILD_NAME"
     clean_build || exit 1
     run_tests || exit 1
     build_linux || exit 1

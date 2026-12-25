@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/theme_provider.dart';
 import '../../../../core/router/app_router.dart';
@@ -480,12 +481,14 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  void _showAboutDialog() {
+  Future<void> _showAboutDialog() async {
+    final info = await PackageInfo.fromPlatform();
+    if (!mounted) return;
     final localizations = AppLocalizations.of(context)!;
     showAboutDialog(
       context: context,
       applicationName: 'Mindra',
-      applicationVersion: '1.0.0',
+      applicationVersion: info.version,
       applicationIcon: SizedBox(
         width: 48,
         height: 48,
@@ -532,35 +535,44 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ],
           ),
-          child: Column(
-            children: items.asMap().entries.map((entry) {
-              final index = entry.key;
-              final item = entry.value;
+          // ListTile 的点击水波画在最近的 Material 上，没有这层会被底色盖住
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: items.asMap().entries.map((entry) {
+                final index = entry.key;
+                final item = entry.value;
 
-              return Column(
-                children: [
-                  ListTile(
-                    leading: Icon(item.icon, color: theme.colorScheme.primary),
-                    title: Text(
-                      item.title,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w500,
+                return Column(
+                  children: [
+                    ListTile(
+                      leading: Icon(
+                        item.icon,
+                        color: theme.colorScheme.primary,
                       ),
+                      title: Text(
+                        item.title,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.5,
+                        ),
+                      ),
+                      onTap: item.onTap,
                     ),
-                    trailing: Icon(
-                      Icons.chevron_right,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                    ),
-                    onTap: item.onTap,
-                  ),
-                  if (index < items.length - 1)
-                    Divider(
-                      height: 1,
-                      color: theme.colorScheme.outline.withValues(alpha: 0.1),
-                    ),
-                ],
-              );
-            }).toList(),
+                    if (index < items.length - 1)
+                      Divider(
+                        height: 1,
+                        color: theme.colorScheme.outline.withValues(alpha: 0.1),
+                      ),
+                  ],
+                );
+              }).toList(),
+            ),
           ),
         ),
       ],

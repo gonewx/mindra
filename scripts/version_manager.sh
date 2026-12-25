@@ -128,7 +128,10 @@ get_current_version() {
         exit 1
     fi
     
-    echo $(echo "$version_line" | cut -d' ' -f2)
+    # 版本名以 git 标签为准（见 app_version.sh），构建号取 pubspec
+    local build="${version_line##*+}"
+    [ "$build" = "$version_line" ] && build=1
+    echo "$(./scripts/app_version.sh)+$build"
 }
 
 # 解析版本号
@@ -241,19 +244,19 @@ bump_version() {
     
     case $bump_type in
         major)
-            ((new_major++))
+            new_major=$((new_major + 1))
             new_minor=0
             new_patch=0
-            ((new_build++))
+            new_build=$((new_build + 1))
             ;;
         minor)
-            ((new_minor++))
+            new_minor=$((new_minor + 1))
             new_patch=0
-            ((new_build++))
+            new_build=$((new_build + 1))
             ;;
         patch)
-            ((new_patch++))
-            ((new_build++))
+            new_patch=$((new_patch + 1))
+            new_build=$((new_build + 1))
             ;;
         *)
             log_error "无效的递增类型: $bump_type"

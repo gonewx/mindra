@@ -74,28 +74,28 @@ TOTAL_COUNT=4
 # 检查各项准备状态
 if [ -f "build/app/outputs/bundle/release/app-release.aab" ]; then
     echo "✅ AAB包已构建"
-    ((READY_COUNT++))
+    READY_COUNT=$((READY_COUNT + 1))
 else
     echo "❌ AAB包未构建"
 fi
 
 if [ -f "build/app/outputs/flutter-apk/app-release.apk" ]; then
     echo "✅ APK包已构建"
-    ((READY_COUNT++))
+    READY_COUNT=$((READY_COUNT + 1))
 else
     echo "❌ APK包未构建"
 fi
 
 if [ -f "android/release-keystore.jks" ]; then
     echo "✅ 发布密钥库已创建"
-    ((READY_COUNT++))
+    READY_COUNT=$((READY_COUNT + 1))
 else
     echo "❌ 发布密钥库未创建"
 fi
 
 if [ -f "android/key.properties" ]; then
     echo "✅ 签名配置已设置"
-    ((READY_COUNT++))
+    READY_COUNT=$((READY_COUNT + 1))
 else
     echo "❌ 签名配置未设置"
 fi

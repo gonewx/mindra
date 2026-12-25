@@ -212,16 +212,16 @@ bump_version() {
         # 递增版本号
         case $BUMP_VERSION in
             major)
-                ((major++))
+                major=$((major + 1))
                 minor=0
                 patch=0
                 ;;
             minor)
-                ((minor++))
+                minor=$((minor + 1))
                 patch=0
                 ;;
             patch)
-                ((patch++))
+                patch=$((patch + 1))
                 ;;
             *)
                 log_error "无效的版本递增类型: $BUMP_VERSION"
@@ -230,7 +230,7 @@ bump_version() {
         esac
         
         # 递增构建号
-        ((build_number++))
+        build_number=$((build_number + 1))
         
         # 生成新版本号
         VERSION="$major.$minor.$patch+$build_number"

@@ -162,7 +162,7 @@ pre_release_validation() {
     
     if [ -f "$pubspec_file" ]; then
         local version_line=$(grep "^version:" "$pubspec_file")
-        local version_name=$(echo "$version_line" | sed 's/version: \([^+]*\).*/\1/')
+        local version_name=$(./scripts/app_version.sh)
         local version_code=$(echo "$version_line" | sed 's/.*+\([0-9]*\).*/\1/')
         
         log_info "版本名称: $version_name"
@@ -306,7 +306,7 @@ generate_release_report() {
         
         if [ -f "$pubspec_file" ]; then
             local version_line=$(grep "^version:" "$pubspec_file")
-            local version_name=$(echo "$version_line" | sed 's/version: \([^+]*\).*/\1/')
+            local version_name=$(./scripts/app_version.sh)
             local version_code=$(echo "$version_line" | sed 's/.*+\([0-9]*\).*/\1/')
             echo "  版本名称: $version_name"
             echo "  版本代码: $version_code"
@@ -363,10 +363,15 @@ main() {
     
     if check_api_config; then
         if ! upload_with_fastlane; then
-            log_warning "Fastlane 上传失败，显示手动上传指导"
+            log_error "没有上传到 Google Play，发布未完成"
+            exit 1
         fi
     else
         manual_upload_guide
+        if [ "$DRY_RUN" = false ]; then
+            log_error "没有自动上传，请按上面的步骤手动完成"
+            exit 1
+        fi
     fi
     
     generate_release_report

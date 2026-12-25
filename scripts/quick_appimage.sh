@@ -42,7 +42,7 @@ fi
 
 # 1. 构建Linux应用
 log_info "构建 Linux 应用..."
-if flutter build linux --release; then
+if flutter build linux --release --build-name="$(./scripts/app_version.sh)"; then
     log_success "Linux 应用构建完成"
 else
     log_error "Linux 应用构建失败"

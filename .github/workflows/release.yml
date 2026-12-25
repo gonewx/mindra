@@ -84,10 +84,35 @@ jobs:
         echo "platform=$PLATFORM" >> $GITHUB_OUTPUT
         echo "Release platform: $PLATFORM"
 
+  # 测试不通过就不构建，也就不会发布
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      
+    - name: Setup Flutter
+      uses: subosito/flutter-action@v2
+      with:
+        flutter-version: ${{ env.FLUTTER_VERSION }}
+        channel: 'stable'
+        cache: true
+        
+    - name: Get dependencies
+      run: flutter pub get
+      
+    - name: Analyze
+      run: dart analyze
+      
+    - name: Run tests
+      run: flutter test --reporter=expanded
+
   build_android:
     name: Build Android Release
     runs-on: ubuntu-24.04
-    needs: prepare
+    needs: [prepare, test]
     if: needs.prepare.outputs.platform == 'android' || needs.prepare.outputs.platform == 'all'
     
     steps:
@@ -174,7 +199,7 @@ jobs:
       DEBIAN_FRONTEND: noninteractive
       # 容器里没有 FUSE，appimagetool 要先解包再运行
       APPIMAGE_EXTRACT_AND_RUN: '1'
-    needs: prepare
+    needs: [prepare, test]
     if: needs.prepare.outputs.platform == 'linux' || needs.prepare.outputs.platform == 'all'
     
     steps:
@@ -238,10 +263,10 @@ jobs:
   create_release:
     name: Create GitHub Release
     runs-on: ubuntu-24.04
-    needs: [prepare, build_android, build_linux]
+    needs: [prepare, test, build_android, build_linux]
     # 未选择的平台是 skipped；任何一个平台构建失败都不发布，避免 Release 缺少安装包
     if: >-
-      !cancelled() &&
+      !cancelled() && needs.test.result == 'success' &&
       needs.build_android.result != 'failure' && needs.build_linux.result != 'failure' &&
       (needs.build_android.result == 'success' || needs.build_linux.result == 'success')
     permissions:

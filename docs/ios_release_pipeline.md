@@ -101,7 +101,7 @@
 | SSH 别名（编译机） | `imacvm-tahoe` | 可用 `MINDRA_VM_HOST` 覆盖 |
 | VM 项目目录 | `~/mindra` | — |
 | VM 签名资产中转目录 | `~/mindra-transfer` | 可用 `MINDRA_TRANSFER_DIR` 覆盖 |
-| marketing version | `1.0.0` | 取自 `pubspec.yaml` |
+| marketing version | `1.0.0` | 取自 `scripts/app_version.sh`：以最近的 git 标签为准，不低于 `pubspec.yaml` 的 `version:` |
 | iOS build number | 见 `ios/build_number.txt`（当前 1，独立计数） | `ios:build:bump` 递增 |
 
 ---
@@ -399,7 +399,7 @@ mise run ios:sync:back       # 3. IPA 回宿主
 
 | 项 | 取值 | 来源 |
 |---|---|---|
-| marketing version | `1.0.0` | `pubspec.yaml` 的 `version:`（`+` 前面的部分） |
+| marketing version | `1.0.0` | `scripts/app_version.sh`：以最近的 git 标签为准，不低于 `pubspec.yaml` 的 `version:`。编译机没有 `.git`，由宿主传入 |
 | build number | `1, 2, 3...` | `ios/build_number.txt`，独立计数，从 1 起 |
 
 注意 pubspec 里的 `+7` 与 iOS build number **无关**（那是本地构建计数的历史遗留）。
@@ -407,7 +407,7 @@ iOS 的 build number 只通过 `ios/build_number.txt` 管理，`ios:build:bump` 
 `ios:build:bump` **不触发构建**：已产出 IPA 内的 build number 在打包时固化，
 上传 TestFlight 以 IPA 内读到的值为准；先 `build:bump` 再 `ios:vm:archive` 新包才带新号。
 
-git tag 发布版本时照旧用 tag 递增（`v0.5.8` 起），与上述规则互不影响。
+商店里已有 1.0.0，下一个 git tag 请从 `v1.0.1` 起，这样各平台版本一致。
 
 ## 关键文件
 

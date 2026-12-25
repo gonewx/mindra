@@ -34,7 +34,21 @@ MindraAudioHandler get audioHandler => _audioHandler;
 @visibleForTesting
 set audioHandler(MindraAudioHandler handler) => _audioHandler = handler;
 
-void main() async {
+void main() {
+  if (!kReleaseMode) {
+    _startApp();
+    return;
+  }
+  // 日志里有素材标题、文件路径和网址，正式版不输出。
+  // 第三方库直接调用 print，所以用 Zone 一并拦下
+  debugPrint = (String? message, {int? wrapWidth}) {};
+  runZoned(
+    _startApp,
+    zoneSpecification: ZoneSpecification(print: (_, _, _, _) {}),
+  );
+}
+
+Future<void> _startApp() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   Locale? savedLocale;

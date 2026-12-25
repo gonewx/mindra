@@ -110,15 +110,17 @@ run = "./scripts/ios_sync.sh unlock"
 [tasks."ios:vm:archive"]
 description = "（宿主）先同步代码，再远程在编译机上构建 IPA"
 run = '''
+version=$(./scripts/app_version.sh) || exit 1
 ./scripts/ios_sync.sh push
-ssh "$MINDRA_VM_HOST" "cd mindra && mise exec -- ./scripts/ios_archive.sh"
+ssh "$MINDRA_VM_HOST" "cd mindra && MINDRA_BUILD_NAME=$version mise exec -- ./scripts/ios_archive.sh"
 '''
 
 [tasks."ios:vm:archive:adhoc"]
 description = "（宿主）同步代码并远程构建 AdHoc 签名 IPA（mindra-adhoc.ipa，可装真机独立运行；勿传 TestFlight）"
 run = '''
+version=$(./scripts/app_version.sh) || exit 1
 ./scripts/ios_sync.sh push
-ssh "$MINDRA_VM_HOST" "cd mindra && mise exec -- ./scripts/ios_archive.sh --distribution ad-hoc"
+ssh "$MINDRA_VM_HOST" "cd mindra && MINDRA_BUILD_NAME=$version mise exec -- ./scripts/ios_archive.sh --distribution ad-hoc"
 '''
 
 [tasks."ios:ipa:install"]

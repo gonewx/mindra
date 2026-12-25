@@ -58,12 +58,12 @@ storeFile=../release-keystore.jks
 
 1. **创建版本标签**：
    ```bash
-   git tag v1.0.0
-   git push origin v1.0.0
+   git tag v1.0.1   # 商店已有 1.0.0，新标签要比它大
+   git push origin v1.0.1
    ```
 
 2. **自动构建和发布**：
-   - GitHub Actions会自动触发
+   - GitHub Actions会自动触发，先跑静态检查和测试，不通过就不构建
    - 构建Android AAB和APK
    - 构建Linux DEB和TAR.GZ包
    - 构建iOS IPA（如果在macOS上）

@@ -75,7 +75,8 @@ create_appimage() {
     
     local build_dir="build/linux/x64/$BUILD_TYPE/bundle"
     local appdir="build/linux/Mindra.AppDir"
-    local app_version=$(grep "^version:" pubspec.yaml | cut -d' ' -f2 | cut -d'+' -f1)
+    local app_version
+    app_version=$(./scripts/app_version.sh) || exit 1
     
     # 检查构建目录
     if [ ! -d "$build_dir" ]; then

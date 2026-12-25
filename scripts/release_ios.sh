@@ -397,7 +397,7 @@ main() {
     if [ "$DRY_RUN" = true ]; then
         log_success "iOS 发布模拟完成！"
     else
-        log_success "iOS 发布流程完成！"
+        log_warning "IPA 已就绪，但还没有上传，请按上面的步骤用 appuploader 上传"
     fi
     echo "=========================================="
 }

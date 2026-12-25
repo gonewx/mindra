@@ -100,17 +100,11 @@ platform :android do
   # 获取版本名称
   desc "获取版本名称"
   lane :get_version_name do
-    pubspec_path = "../../pubspec.yaml"
-    pubspec_content = File.read(pubspec_path)
-    version_line = pubspec_content.match(/^version:\s*(.+)$/)
-    
-    if version_line
-      version_full = version_line[1].strip
-      version_name = version_full.split('+')[0]
-      version_name
-    else
-      UI.user_error!("无法从 pubspec.yaml 获取版本号")
-    end
+    # 与构建脚本用同一个来源，见 scripts/app_version.sh
+    script = File.expand_path("../../scripts/app_version.sh", __dir__)
+    version_name = `"#{script}"`.strip
+    UI.user_error!("无法确定版本号") if version_name.empty?
+    version_name
   end
 
   # 获取版本代码

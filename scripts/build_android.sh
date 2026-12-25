@@ -176,7 +176,7 @@ build_apk() {
     if [ "$BUILD_APK" = true ]; then
         log_info "构建 Android APK..."
         
-        local build_args="--release"
+        local build_args="--release --build-name=$BUILD_NAME"
         if [ "$OBFUSCATE" = false ]; then
             build_args="$build_args --no-obfuscate"
         fi
@@ -202,7 +202,7 @@ build_aab() {
     if [ "$BUILD_AAB" = true ]; then
         log_info "构建 Android App Bundle (AAB)..."
         
-        local build_args="--release"
+        local build_args="--release --build-name=$BUILD_NAME"
         if [ "$OBFUSCATE" = false ]; then
             build_args="$build_args --no-obfuscate"
         fi
@@ -233,9 +233,10 @@ verify_signatures() {
     if [ "$BUILD_APK" = true ] && [ -f "build/app/outputs/flutter-apk/app-release.apk" ]; then
         if jarsigner -verify build/app/outputs/flutter-apk/app-release.apk > /dev/null 2>&1; then
             log_success "APK 签名验证成功"
-            ((verified++))
+            verified=$((verified + 1))
         else
             log_error "APK 签名验证失败"
+            exit 1
         fi
     fi
     
@@ -243,9 +244,10 @@ verify_signatures() {
     if [ "$BUILD_AAB" = true ] && [ -f "build/app/outputs/bundle/release/app-release.aab" ]; then
         if jarsigner -verify build/app/outputs/bundle/release/app-release.aab > /dev/null 2>&1; then
             log_success "AAB 签名验证成功"
-            ((verified++))
+            verified=$((verified + 1))
         else
             log_error "AAB 签名验证失败"
+            exit 1
         fi
     fi
     
@@ -310,6 +312,9 @@ main() {
     
     check_environment
     update_version
+    # 用 -v 指定了版本就用指定的，否则按 git 标签
+    BUILD_NAME=$(MINDRA_BUILD_NAME="${VERSION%%+*}" ./scripts/app_version.sh) || exit 1
+    log_info "版本: $BUILD_NAME"
     clean_build
     run_tests
     build_apk

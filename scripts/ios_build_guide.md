@@ -38,7 +38,7 @@
 它会：
 
 1. 读 `ios/Flutter/Signing.xcconfig`（缺失或变量为空直接报错退出）
-2. 从 `pubspec.yaml` 取 marketing version，从 `ios/build_number.txt` 取 build number
+2. 由 `scripts/app_version.sh` 取 marketing version，从 `ios/build_number.txt` 取 build number
 3. 用模板 `ios/ExportOptions.plist.template` 生成 `build/ios/ExportOptions.plist`
    （`signingStyle=manual`，Team ID / profile 名从 xcconfig 注入）
 4. `flutter build ipa --release`
@@ -107,7 +107,7 @@
 
 | 项 | 来源 | 说明 |
 |---|---|---|
-| marketing version | `pubspec.yaml` 的 `version:` | 当前 1.0.0 |
+| marketing version | `scripts/app_version.sh`：以最近的 git 标签为准，不低于 `pubspec.yaml` 的 `version:` | 当前 1.0.0 |
 | build number | `ios/build_number.txt` | 独立计数从 1 起，`mise run ios:build:bump` 递增 |
 
 pubspec 里的 `+7` 与 iOS 无关。TestFlight 要求同一 version 下 build number

@@ -61,25 +61,25 @@ pre-commit: ## 运行提交前检查
 # 构建Android APK
 build-android: ## 构建Android APK
 	@echo "📱 构建Android APK..."
-	@flutter build apk --release
+	@flutter build apk --release --build-name="$$(./scripts/app_version.sh)"
 	@echo "✅ Android APK构建完成"
 
 # 构建Android AAB
 build-aab: ## 构建Android AAB
 	@echo "📱 构建Android AAB..."
-	@flutter build appbundle --release
+	@flutter build appbundle --release --build-name="$$(./scripts/app_version.sh)"
 	@echo "✅ Android AAB构建完成"
 
 # 构建iOS
 build-ios: ## 构建iOS应用
 	@echo "🍎 构建iOS应用..."
-	@flutter build ios --release --no-codesign
+	@flutter build ios --release --no-codesign --build-name="$$(./scripts/app_version.sh)"
 	@echo "✅ iOS构建完成"
 
 # 构建Linux
 build-linux: ## 构建Linux应用
 	@echo "🐧 构建Linux应用..."
-	@flutter build linux --release
+	@flutter build linux --release --build-name="$$(./scripts/app_version.sh)"
 	@echo "✅ Linux构建完成"
 
 # 构建所有平台
@@ -131,12 +131,12 @@ generate-watch: ## 监听模式运行代码生成
 # 创建发布版本
 release: ## 创建发布版本（需要指定版本号）
 	@echo "🎯 创建发布版本..."
-	@echo "请使用: git tag v1.0.0 && git push origin v1.0.0"
+	@echo "当前版本: $$(./scripts/app_version.sh)，请打更大的标签: git tag vX.Y.Z && git push origin vX.Y.Z"
 
 # 安装Git hooks
 install-hooks: ## 安装Git hooks
 	@echo "🪝 安装Git hooks..."
-	@chmod +x .git/hooks/pre-commit
+	@install -m 755 scripts/git-hooks/pre-commit .git/hooks/pre-commit
 	@echo "✅ Git hooks安装完成"
 
 # 开发者设置（一次性设置）
